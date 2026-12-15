@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
+local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
@@ -72,17 +73,9 @@ task.defer(resolveGameModules)
 
 -- ================= ESTADOS =================
 local state = {
-	-- Visibilidad del botón flotante en pantalla
-	showTimingBtn = false,
-	showClearBtn = false,
-	showPassBtn = false,
-	showSombreroBtn = false,
-
-	-- Estado ON/OFF de cada botón flotante (se activa al tocar el TPS / reach)
 	autoTimingON = false,
 	autoClearON = false,
 	autoPassON = false,
-	sombreroON = false,
 
 	passPower = 26,          -- 1..100
 	shotPower = 75,          -- 1..100
@@ -90,13 +83,14 @@ local state = {
 	speedVal = 20,           -- Inicial 20 (1..100)
 	fovVal = 70,             -- 1..100
 	hitboxEnabled = false,
-	reachVal = 7,            -- Inicial 7 (1..100) - controla radio y altura del disco sin slider extra
+	reachVal = 7,            -- Inicial 7 (1..100)
 	showReach = false,
+	lowGraphicsON = false,
 }
 
 -- ================= UTILIDADES UI =================
 local function addCorner(inst, r)
-	local c = Instance.new("UICorner")
+	local c = Instance.new("UICner")
 	c.CornerRadius = UDim.new(0, r or 8)
 	c.Parent = inst
 	return c
@@ -161,79 +155,71 @@ screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiParent
 
--- ================= ANIMACIÓN DE INICIO (5 SEGUNDOS) =================
-local introOverlay = Instance.new("Frame")
-introOverlay.Name = "IntroOverlay"
-introOverlay.Size = UDim2.new(1, 0, 1, 0)
-introOverlay.BackgroundColor3 = Color3.fromRGB(8, 11, 18)
-introOverlay.BackgroundTransparency = 0.15
-introOverlay.ZIndex = 50
-introOverlay.Parent = screenGui
-
+-- ================= ANIMACIÓN DE INICIO (2 SEGUNDOS, SIN FONDO QUE TAPE PANTALLA) =================
 local introCard = Instance.new("Frame")
-introCard.Size = UDim2.new(0, 320, 0, 165)
+introCard.Name = "IntroBanner"
+introCard.Size = UDim2.new(0, 290, 0, 128)
 introCard.AnchorPoint = Vector2.new(0.5, 0.5)
-introCard.Position = UDim2.new(0.5, 0, 0.58, 0)
+introCard.Position = UDim2.new(0.5, 0, 0.36, 0)
 introCard.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
-introCard.ZIndex = 51
-introCard.Parent = introOverlay
-addCorner(introCard, 16)
+introCard.ZIndex = 50
+introCard.Parent = screenGui
+addCorner(introCard, 14)
 local introStroke = addStroke(introCard, Color3.fromRGB(84, 156, 255), 2)
 
 local introGrad = Instance.new("UIGradient")
 introGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 39, 64)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 22, 35)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 48, 76)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 40, 66)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 19, 30)),
 })
-introGrad.Rotation = 35
+introGrad.Rotation = 40
 introGrad.Parent = introCard
 
 local introTitle = Instance.new("TextLabel")
-introTitle.Size = UDim2.new(1, -24, 0, 38)
-introTitle.Position = UDim2.new(0, 12, 0, 20)
+introTitle.Size = UDim2.new(1, -20, 0, 32)
+introTitle.Position = UDim2.new(0, 10, 0, 14)
 introTitle.BackgroundTransparency = 1
 introTitle.Text = "Helexia Hub"
 introTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 introTitle.Font = Enum.Font.GothamBlack
-introTitle.TextSize = 26
-introTitle.ZIndex = 52
+introTitle.TextSize = 23
+introTitle.ZIndex = 51
 introTitle.Parent = introCard
 
 local introVer = Instance.new("TextLabel")
-introVer.Size = UDim2.new(1, -24, 0, 24)
-introVer.Position = UDim2.new(0, 12, 0, 62)
+introVer.Size = UDim2.new(1, -20, 0, 20)
+introVer.Position = UDim2.new(0, 10, 0, 48)
 introVer.BackgroundTransparency = 1
 introVer.Text = "V 0.1.2"
 introVer.TextColor3 = Color3.fromRGB(96, 172, 255)
 introVer.Font = Enum.Font.GothamBold
-introVer.TextSize = 17
-introVer.ZIndex = 52
+introVer.TextSize = 15
+introVer.ZIndex = 51
 introVer.Parent = introCard
 
 local introAuthor = Instance.new("TextLabel")
-introAuthor.Size = UDim2.new(1, -24, 0, 24)
-introAuthor.Position = UDim2.new(0, 12, 0, 96)
+introAuthor.Size = UDim2.new(1, -20, 0, 20)
+introAuthor.Position = UDim2.new(0, 10, 0, 72)
 introAuthor.BackgroundTransparency = 1
 introAuthor.Text = "Hecho por Polot"
 introAuthor.TextColor3 = Color3.fromRGB(120, 220, 160)
 introAuthor.Font = Enum.Font.GothamSemibold
-introAuthor.TextSize = 14
-introAuthor.ZIndex = 52
+introAuthor.TextSize = 13
+introAuthor.ZIndex = 51
 introAuthor.Parent = introCard
 
 local barTrack = Instance.new("Frame")
-barTrack.Size = UDim2.new(1, -36, 0, 5)
-barTrack.Position = UDim2.new(0, 18, 1, -20)
+barTrack.Size = UDim2.new(1, -28, 0, 4)
+barTrack.Position = UDim2.new(0, 14, 1, -14)
 barTrack.BackgroundColor3 = Color3.fromRGB(34, 43, 62)
-barTrack.ZIndex = 52
+barTrack.ZIndex = 51
 barTrack.Parent = introCard
 addCorner(barTrack, 99)
 
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.new(0, 0, 1, 0)
 barFill.BackgroundColor3 = Color3.fromRGB(84, 156, 255)
-barFill.ZIndex = 53
+barFill.ZIndex = 52
 barFill.Parent = barTrack
 addCorner(barFill, 99)
 
@@ -280,9 +266,8 @@ hhSub.Parent = hhBtn
 
 makeDraggable(hhBtn, hhBtn)
 
--- ================= BOTÓN FLOTANTE ON/OFF CON CANDADO EN ESQUINA DERECHA =================
+-- ================= BOTONES FLOTANTES CON CANDADO EN ESQUINA DERECHA =================
 local function createToggleFloatingButton(cfg)
-	-- cfg = { name, title, accent, defaultPos, onStateChanged }
 	local unlocked = true
 	local isOn = false
 
@@ -329,8 +314,8 @@ local function createToggleFloatingButton(cfg)
 		return unlocked
 	end)
 
-	toggleBtn.MouseButton1Click:Connect(function()
-		isOn = not isOn
+	local function setModeState(newState)
+		isOn = newState
 		if isOn then
 			toggleBtn.Text = cfg.title .. "\n[ON]"
 			toggleBtn.TextColor3 = Color3.fromRGB(115, 235, 155)
@@ -343,9 +328,81 @@ local function createToggleFloatingButton(cfg)
 		if cfg.onStateChanged then
 			cfg.onStateChanged(isOn)
 		end
+	end
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		setModeState(not isOn)
 	end)
 
-	return holder
+	return {
+		Frame = holder,
+		SetVisible = function(vis)
+			holder.Visible = vis
+			if not vis then
+				setModeState(false)
+			end
+		end,
+	}
+end
+
+local function createManualActionFloatingButton(cfg)
+	local unlocked = true
+
+	local holder = Instance.new("Frame")
+	holder.Name = cfg.name
+	holder.Size = UDim2.new(0, 148, 0, 44)
+	holder.Position = cfg.defaultPos
+	holder.BackgroundColor3 = Color3.fromRGB(20, 25, 36)
+	holder.Visible = false
+	holder.Parent = screenGui
+	addCorner(holder, 10)
+	addStroke(holder, cfg.accent or Color3.fromRGB(165, 125, 255), 1.5)
+
+	local actionBtn = Instance.new("TextButton")
+	actionBtn.Size = UDim2.new(1, -26, 1, 0)
+	actionBtn.Position = UDim2.new(0, 0, 0, 0)
+	actionBtn.BackgroundTransparency = 1
+	actionBtn.Text = cfg.title
+	actionBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+	actionBtn.Font = Enum.Font.GothamBold
+	actionBtn.TextSize = 11
+	actionBtn.Parent = holder
+
+	local lockBtn = Instance.new("TextButton")
+	lockBtn.Name = "LockButton"
+	lockBtn.Size = UDim2.new(0, 22, 0, 22)
+	lockBtn.Position = UDim2.new(1, -24, 0, 2)
+	lockBtn.BackgroundColor3 = Color3.fromRGB(32, 39, 54)
+	lockBtn.Text = "🔓"
+	lockBtn.TextColor3 = Color3.fromRGB(120, 220, 160)
+	lockBtn.Font = Enum.Font.GothamBold
+	lockBtn.TextSize = 11
+	lockBtn.ZIndex = 4
+	lockBtn.Parent = holder
+	addCorner(lockBtn, 6)
+
+	lockBtn.MouseButton1Click:Connect(function()
+		unlocked = not unlocked
+		lockBtn.Text = unlocked and "🔓" or "🔒"
+		lockBtn.TextColor3 = unlocked and Color3.fromRGB(120, 220, 160) or Color3.fromRGB(255, 110, 110)
+	end)
+
+	makeDraggable(actionBtn, holder, function()
+		return unlocked
+	end)
+
+	actionBtn.MouseButton1Click:Connect(function()
+		if cfg.onTrigger then
+			cfg.onTrigger()
+		end
+	end)
+
+	return {
+		Frame = holder,
+		SetVisible = function(vis)
+			holder.Visible = vis
+		end,
+	}
 end
 
 -- ================= MECÁNICAS DEL BALÓN TPS Y TOOL SHOOT =================
@@ -419,38 +476,44 @@ local function pushBallForward(ball, root, speed, lift)
 	end
 end
 
--- Sombrerito: revienta el balón hacia arriba hasta superar (altura del jugador + 5 studs) con animación de Shoot
-local function popSombreroBall(ball, char, root)
-	claimBallOwner(ball)
-	playShootToolAnimation()
+-- Sombrerito manual: animación de Shoot y altura controlada (altura del jugador + 0.5 studs)
+local function triggerManualSombrero()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not root then return end
 
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hum = char:FindFirstChildOfClass("Humanoid")
 	local playerHeight = (hum and hum.HipHeight and hum.HipHeight > 0 and (hum.HipHeight * 2.5)) or 5
-	local targetHeightStuds = playerHeight + 5
+	local targetHeight = playerHeight + 0.5
 	local gravity = workspace.Gravity > 0 and workspace.Gravity or 196.2
-	local requiredUpVel = math.sqrt(math.max(2 * gravity * targetHeightStuds, 400))
+	local upVel = math.sqrt(math.max(2 * gravity * targetHeight, 80))
 
 	local look = root.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude < 0.01 then
 		flat = Vector3.new(0, 0, -1)
 	end
-	local forwardSpeed = math.max(12, state.passPower * 0.45)
-	local vel = (flat.Unit * forwardSpeed) + Vector3.new(0, requiredUpVel, 0)
 
-	if ToolManagment and ToolManagment.ApplyForce then
-		local ok = pcall(function()
-			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
-		end)
-		if not ok then
-			ball.AssemblyLinearVelocity = vel
+	local searchRadius = math.max(state.reachVal, 8)
+	for ball in pairs(tpsBalls) do
+		if ball and ball.Parent and (ball.Position - root.Position).Magnitude <= searchRadius then
+			playShootToolAnimation()
+			claimBallOwner(ball)
+			local vel = (flat.Unit * 10) + Vector3.new(0, upVel, 0)
+			if ToolManagment and ToolManagment.ApplyForce then
+				local ok = pcall(function()
+					ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
+				end)
+				if not ok then
+					ball.AssemblyLinearVelocity = vel
+				end
+			else
+				ball.AssemblyLinearVelocity = vel
+			end
 		end
-	else
-		ball.AssemblyLinearVelocity = vel
 	end
 end
 
--- Botones flotantes activables desde Jugabilidad
 local timingFloat = createToggleFloatingButton({
 	name = "FloatingAutoTiming",
 	title = "Auto Timing",
@@ -481,13 +544,13 @@ local passFloat = createToggleFloatingButton({
 	end,
 })
 
-local sombreroFloat = createToggleFloatingButton({
+local sombreroFloat = createManualActionFloatingButton({
 	name = "FloatingSombrerito",
 	title = "Sombrerito",
 	accent = Color3.fromRGB(165, 125, 255),
 	defaultPos = UDim2.new(0.75, 0, 0.78, 0),
-	onStateChanged = function(isOn)
-		state.sombreroON = isOn
+	onTrigger = function()
+		triggerManualSombrero()
 	end,
 })
 
@@ -551,7 +614,7 @@ addCorner(minBtn, 6)
 
 makeDraggable(topBar, mainFrame)
 
--- ================= SIDEBAR Y PESTAÑAS (INICIO PRIMERO) =================
+-- ================= SIDEBAR Y PESTAÑAS =================
 local bodyFrame = Instance.new("Frame")
 bodyFrame.Size = UDim2.new(1, 0, 1, -40)
 bodyFrame.Position = UDim2.new(0, 0, 0, 40)
@@ -970,52 +1033,48 @@ local mPing = makeMetric("PING")
 local mPlrs = makeMetric("JUGADORES")
 local mSess = makeMetric("SESIÓN")
 
--- ================= PESTAÑA 2: JUGABILIDAD (ACTIVA BOTONES CON CANDADO Y ON/OFF) =================
+-- ================= PESTAÑA 2: JUGABILIDAD (APAGA EL MODO AL DESACTIVAR EL BOTÓN) =================
 createToggleCard(
 	pJugabilidad,
 	"Botón Auto Timing",
-	"Muestra u oculta el botón flotante (con candado) de Auto Timing ON/OFF",
+	"Activa/desactiva botón con candado; al apagarlo también desactiva su modo",
 	false,
 	function(visible)
-		state.showTimingBtn = visible
-		timingFloat.Visible = visible
+		timingFloat.SetVisible(visible)
 	end
 )
 
 createToggleCard(
 	pJugabilidad,
 	"Botón Auto Despeje",
-	"Muestra u oculta el botón flotante (con candado) de Auto Despeje ON/OFF",
+	"Activa/desactiva botón con candado; al apagarlo también desactiva su modo",
 	false,
 	function(visible)
-		state.showClearBtn = visible
-		clearFloat.Visible = visible
+		clearFloat.SetVisible(visible)
 	end
 )
 
 createToggleCard(
 	pJugabilidad,
 	"Botón Auto Pase",
-	"Muestra u oculta el botón flotante (con candado) de Auto Pase ON/OFF",
+	"Activa/desactiva botón con candado; al apagarlo también desactiva su modo",
 	false,
 	function(visible)
-		state.showPassBtn = visible
-		passFloat.Visible = visible
+		passFloat.SetVisible(visible)
 	end
 )
 
 createToggleCard(
 	pJugabilidad,
 	"Botón Sombrerito",
-	"Muestra u oculta el botón flotante (con candado) de Sombrerito ON/OFF",
+	"Activa/desactiva botón manual con candado (jugador + 0.5 studs con Shoot)",
 	false,
 	function(visible)
-		state.showSombreroBtn = visible
-		sombreroFloat.Visible = visible
+		sombreroFloat.SetVisible(visible)
 	end
 )
 
--- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES (SIN SLIDER DE ALTURA) =================
+-- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES =================
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
@@ -1059,7 +1118,46 @@ reachVisualizer.CanTouch = false
 reachVisualizer.CastShadow = false
 reachVisualizer.Parent = nil
 
--- ================= PESTAÑA 4: JUGADOR =================
+-- ================= PESTAÑA 4: JUGADOR + BAJAR GRÁFICOS RÁPIDO =================
+local function applyFastLowGraphics(enabled)
+	state.lowGraphicsON = enabled
+	if not enabled then return end
+
+	pcall(function()
+		Lighting.GlobalShadows = false
+		Lighting.EnvironmentSpecularScale = 0
+		Lighting.EnvironmentDiffuseScale = 0
+		if settings and settings():FindFirstChild("Rendering") then
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		end
+	end)
+
+	task.spawn(function()
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") then
+				obj.Enabled = false
+			elseif obj:IsA("Decal") or obj:IsA("Texture") then
+				obj.Transparency = 1
+			elseif obj:IsA("BasePart") then
+				obj.CastShadow = false
+				if obj.Material == Enum.Material.Glass or obj.Material == Enum.Material.Neon then
+					obj.Material = Enum.Material.SmoothPlastic
+				end
+			end
+		end
+	end)
+end
+
+createToggleCard(
+	pJugador,
+	"Bajar Gráficos",
+	"Quita sombras, efectos y texturas pesadas al instante para subir FPS sin lag",
+	false,
+	function(enabled)
+		applyFastLowGraphics(enabled)
+	end
+)
+
 createEditableCircleSlider100(
 	pJugador,
 	"Potencia de Disparo (Patear)",
@@ -1218,7 +1316,6 @@ local function getFootPosition(char, root)
 end
 
 local function getReachFlatHeight()
-	-- Mismo valor de reachVal, manteniendo forma plana en los pies
 	return math.clamp(state.reachVal * 0.25, 0.8, 6)
 end
 
@@ -1246,11 +1343,11 @@ local function isOpponentContestingBall(ballPos, myRoot)
 	return false
 end
 
--- ================= LOOP PRINCIPAL (SIN LAG) =================
+-- ================= LOOP PRINCIPAL (SIN LAG Y SIN INTERFERIR CON TOOLS PASE/SHOOT) =================
 local lastClearTick = 0
 local lastPassTick = 0
 local lastTimingTick = 0
-local lastSombreroTick = 0
+local appliedSpeed, appliedJump, appliedFov = -1, -1, -1
 
 RunService.Heartbeat:Connect(function()
 	local char = player.Character
@@ -1258,22 +1355,22 @@ RunService.Heartbeat:Connect(function()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 
 	if hum then
-		if hum.WalkSpeed ~= state.speedVal then
+		if state.speedVal ~= appliedSpeed then
+			appliedSpeed = state.speedVal
 			hum.WalkSpeed = state.speedVal
 		end
-		if hum.UseJumpPower then
-			if hum.JumpPower ~= state.jumpVal then
+		if state.jumpVal ~= appliedJump then
+			appliedJump = state.jumpVal
+			if hum.UseJumpPower then
 				hum.JumpPower = state.jumpVal
-			end
-		else
-			local targetH = math.max(1, state.jumpVal * 0.25)
-			if math.abs(hum.JumpHeight - targetH) > 0.05 then
-				hum.JumpHeight = targetH
+			else
+				hum.JumpHeight = math.max(1, state.jumpVal * 0.25)
 			end
 		end
 	end
 
-	if camera and camera.FieldOfView ~= state.fovVal then
+	if camera and state.fovVal ~= appliedFov then
+		appliedFov = state.fovVal
 		camera.FieldOfView = math.clamp(state.fovVal, 1, 100)
 	end
 
@@ -1293,14 +1390,14 @@ RunService.Heartbeat:Connect(function()
 		reachVisualizer.Parent = nil
 	end
 
-	if not (state.autoTimingON or state.autoClearON or state.autoPassON or state.sombreroON) then
+	if not (state.autoTimingON or state.autoClearON or state.autoPassON) then
 		return
 	end
 
 	local now = os.clock()
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and isBallInsideFootReach(ball.Position, footPos) then
-			if state.autoTimingON and (now - lastTimingTick >= 0.06) then
+			if state.autoTimingON and (now - lastTimingTick >= 0.08) then
 				lastTimingTick = now
 				claimBallOwner(ball)
 				if isOpponentContestingBall(ball.Position, root) then
@@ -1308,14 +1405,11 @@ RunService.Heartbeat:Connect(function()
 				end
 			end
 
-			if state.sombreroON and (now - lastSombreroTick >= 0.28) then
-				lastSombreroTick = now
-				popSombreroBall(ball, char, root)
-			elseif state.autoClearON and (now - lastClearTick >= 0.22) then
+			if state.autoClearON and (now - lastClearTick >= 0.24) then
 				lastClearTick = now
 				playShootToolAnimation()
 				pushBallForward(ball, root, math.max(55, state.shotPower * 1.4), 26)
-			elseif state.autoPassON and (now - lastPassTick >= 0.18) then
+			elseif state.autoPassON and (now - lastPassTick >= 0.20) then
 				lastPassTick = now
 				playShootToolAnimation()
 				pushBallForward(ball, root, math.max(14, state.passPower * 0.55), math.max(3, state.passPower * 0.08))
@@ -1375,47 +1469,25 @@ end)
 
 openTab("Inicio")
 
--- ================= SECUENCIA DE ANIMACIÓN DE 5 SEGUNDOS AL EJECUTAR =================
+-- ================= SECUENCIA DE ANIMACIÓN DE 2 SEGUNDOS AL EJECUTAR =================
 task.spawn(function()
-	TweenService:Create(introCard, TweenInfo.new(0.65, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+	TweenService:Create(introCard, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 		Position = UDim2.new(0.5, 0, 0.5, 0),
 	}):Play()
 
-	TweenService:Create(barFill, TweenInfo.new(4.6, Enum.EasingStyle.Linear), {
+	TweenService:Create(barFill, TweenInfo.new(1.75, Enum.EasingStyle.Linear), {
 		Size = UDim2.new(1, 0, 1, 0),
 	}):Play()
 
-	local pulseRunning = true
-	task.spawn(function()
-		while pulseRunning do
-			local tw1 = TweenService:Create(introStroke, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-				Color = Color3.fromRGB(115, 235, 155),
-			})
-			tw1:Play()
-			tw1.Completed:Wait()
-			if not pulseRunning then break end
-			local tw2 = TweenService:Create(introStroke, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-				Color = Color3.fromRGB(84, 156, 255),
-			})
-			tw2:Play()
-			tw2.Completed:Wait()
-		end
-	end)
+	task.wait(1.75)
 
-	task.wait(4.65)
-	pulseRunning = false
-
-	local fadeOutCard = TweenService:Create(introCard, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		Position = UDim2.new(0.5, 0, 0.42, 0),
+	local outTween = TweenService:Create(introCard, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Position = UDim2.new(0.5, 0, 0.35, 0),
 	})
-	local fadeOutOverlay = TweenService:Create(introOverlay, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		BackgroundTransparency = 1,
-	})
-	fadeOutCard:Play()
-	fadeOutOverlay:Play()
-	fadeOutOverlay.Completed:Wait()
+	outTween:Play()
+	outTween.Completed:Wait()
 
-	introOverlay:Destroy()
+	introCard:Destroy()
 	hhBtn.Visible = true
 	mainFrame.Visible = true
 end)
