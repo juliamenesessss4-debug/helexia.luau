@@ -1,56 +1,88 @@
--- HELEXIA HUB | TPS Edition (Botón HH + Reach sin jalar TPS + Botones Flotantes con Candado + TP a Jugadores)
+-- HELEXIA HUB V 0.1.2 | TPS Edition (PC & Móvil, Sin Lag)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
-local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
 local startTime = os.clock()
 
 local guiParent = pcall(function() return CoreGui end) and CoreGui or player:WaitForChild("PlayerGui")
-if guiParent:FindFirstChild("Helexia_Hub_HH") then
-	guiParent.Helexia_Hub_HH:Destroy()
+if guiParent:FindFirstChild("Helexia_Hub_V012") then
+	guiParent.Helexia_Hub_V012:Destroy()
 end
 
--- ================= MÓDULOS OPCIONALES DEL JUEGO (SI EXISTEN) =================
-local ToolManagment = nil
-local Tweening = nil
-pcall(function()
-	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
-	if not tool then
-		tool = player:FindFirstChild("Backpack") and player.Backpack:FindFirstChildOfClass("Tool")
-	end
-	if tool and tool.Parent then
-		local tmMod = tool.Parent:FindFirstChild("ToolManagment")
-		if tmMod and tmMod:IsA("ModuleScript") then
-			ToolManagment = require(tmMod)
-		end
-		local mm = tool.Parent:FindFirstChild("Module_Management")
-		local twMod = mm and mm:FindFirstChild("Tweening")
-		if twMod and twMod:IsA("ModuleScript") then
-			Tweening = require(twMod)
-		end
+-- ================= NOMBRE DEL JUEGO =================
+local gameName = "Juego TPS"
+task.spawn(function()
+	local ok, info = pcall(function()
+		return MarketplaceService:GetProductInfo(game.PlaceId)
+	end)
+	if ok and info and info.Name then
+		gameName = info.Name
 	end
 end)
+
+-- ================= CACHÉ DE BALONES TPS (SIN LAG) =================
+local tpsBalls = {}
+local function registerBall(obj)
+	if obj:IsA("BasePart") and obj.Name == "TPS" then
+		tpsBalls[obj] = true
+	end
+end
+for _, obj in ipairs(workspace:GetDescendants()) do
+	registerBall(obj)
+end
+workspace.DescendantAdded:Connect(registerBall)
+workspace.DescendantRemoving:Connect(function(obj)
+	tpsBalls[obj] = nil
+end)
+
+-- ================= MÓDULOS DEL TOOL SHOOT (SI EXISTEN) =================
+local ToolManagment = nil
+local Tweening = nil
+local function resolveGameModules()
+	if ToolManagment and Tweening then return end
+	pcall(function()
+		local char = player.Character
+		local bp = player:FindFirstChild("Backpack")
+		local shootTool = (char and char:FindFirstChild("Shoot")) or (bp and bp:FindFirstChild("Shoot"))
+		if not shootTool then
+			shootTool = (char and char:FindFirstChildOfClass("Tool")) or (bp and bp:FindFirstChildOfClass("Tool"))
+		end
+		if shootTool and shootTool.Parent then
+			local tm = shootTool.Parent:FindFirstChild("ToolManagment")
+			if tm and tm:IsA("ModuleScript") then
+				ToolManagment = require(tm)
+			end
+			local mm = shootTool.Parent:FindFirstChild("Module_Management")
+			local tw = mm and mm:FindFirstChild("Tweening")
+			if tw and tw:IsA("ModuleScript") then
+				Tweening = require(tw)
+			end
+		end
+	end)
+end
+task.defer(resolveGameModules)
 
 -- ================= ESTADOS =================
 local state = {
 	autoTiming = false,
-	autoClear = false,       -- Auto Despeje
-	autoPass = false,        -- Auto Pase (toque despacito con animación)
-	passPower = 28,          -- 1..100 (toque despacito)
+	autoClear = false,       -- Auto Despeje ON/OFF
+	autoPass = false,        -- Auto Pase ON/OFF
+	passPower = 26,          -- 1..100
 	shotPower = 75,          -- 1..100
 	jumpVal = 50,            -- 1..100
 	speedVal = 20,           -- Inicial 20 (1..100)
 	fovVal = 70,             -- 1..100
 	hitboxEnabled = false,
-	reachVal = 7,            -- Inicial 7 studs (1..100)
+	reachVal = 7,            -- Inicial 7 (1..100)
+	reachHeight = 2,         -- Altura del disco en los pies (1..100)
 	showReach = false,
-	tpMenuOpen = false,
 }
 
 -- ================= UTILIDADES UI =================
@@ -69,14 +101,13 @@ local function addStroke(inst, color, thickness)
 	return s
 end
 
-local function makeDraggable(handle, target, canDragFn)
+local function makeDraggable(handle, target)
 	local dragging = false
 	local dragInput = nil
 	local dragStart = nil
 	local startPos = nil
 
 	local function update(input)
-		if canDragFn and not canDragFn() then return end
 		local delta = input.Position - dragStart
 		target.Position = UDim2.new(
 			startPos.X.Scale,
@@ -87,7 +118,6 @@ local function makeDraggable(handle, target, canDragFn)
 	end
 
 	handle.InputBegan:Connect(function(input)
-		if canDragFn and not canDragFn() then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStart = input.Position
@@ -113,14 +143,13 @@ local function makeDraggable(handle, target, canDragFn)
 	end)
 end
 
--- ================= SCREEN GUI PRINCIPAL =================
+-- ================= SCREEN GUI Y BOTÓN HH =================
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "Helexia_Hub_HH"
+screenGui.Name = "Helexia_Hub_V012"
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiParent
 
--- ================= BOTÓN DECORADO "HH" PARA ABRIR EL MENÚ =================
 local hhBtn = Instance.new("TextButton")
 hhBtn.Name = "HH_MenuButton"
 hhBtn.Size = UDim2.new(0, 68, 0, 50)
@@ -130,11 +159,11 @@ hhBtn.Text = ""
 hhBtn.AutoButtonColor = true
 hhBtn.Parent = screenGui
 addCorner(hhBtn, 14)
+addStroke(hhBtn, Color3.fromRGB(84, 156, 255), 2)
 
-local hhStroke = addStroke(hhBtn, Color3.fromRGB(84, 156, 255), 2)
 local hhGrad = Instance.new("UIGradient")
 hhGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 34, 56)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 36, 60)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 19, 30)),
 })
 hhGrad.Rotation = 45
@@ -162,225 +191,7 @@ hhSub.Parent = hhBtn
 
 makeDraggable(hhBtn, hhBtn)
 
--- ================= BOTÓN FLOTANTE CON CANDADO EN ESQUINA DERECHA =================
-local function createActionFloatingButton(cfg)
-	-- cfg = { name, label, accent, defaultPos, onTrigger }
-	local unlocked = true -- candado abierto = se puede mover
-
-	local holder = Instance.new("Frame")
-	holder.Name = cfg.name
-	holder.Size = UDim2.new(0, 142, 0, 44)
-	holder.Position = cfg.defaultPos
-	holder.BackgroundColor3 = Color3.fromRGB(20, 25, 36)
-	holder.Visible = false
-	holder.Parent = screenGui
-	addCorner(holder, 10)
-	addStroke(holder, cfg.accent or Color3.fromRGB(84, 156, 255), 1.5)
-
-	local actionBtn = Instance.new("TextButton")
-	actionBtn.Size = UDim2.new(1, -26, 1, 0)
-	actionBtn.Position = UDim2.new(0, 0, 0, 0)
-	actionBtn.BackgroundTransparency = 1
-	actionBtn.Text = cfg.label
-	actionBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
-	actionBtn.Font = Enum.Font.GothamBold
-	actionBtn.TextSize = 11
-	actionBtn.Parent = holder
-
-	-- Candado en esquina superior derecha
-	local lockBtn = Instance.new("TextButton")
-	lockBtn.Name = "LockButton"
-	lockBtn.Size = UDim2.new(0, 22, 0, 22)
-	lockBtn.Position = UDim2.new(1, -24, 0, 2)
-	lockBtn.BackgroundColor3 = Color3.fromRGB(32, 39, 54)
-	lockBtn.Text = "🔓"
-	lockBtn.TextColor3 = Color3.fromRGB(120, 220, 160)
-	lockBtn.Font = Enum.Font.GothamBold
-	lockBtn.TextSize = 11
-	lockBtn.ZIndex = 4
-	lockBtn.Parent = holder
-	addCorner(lockBtn, 6)
-
-	lockBtn.MouseButton1Click:Connect(function()
-		unlocked = not unlocked
-		lockBtn.Text = unlocked and "🔓" or "🔒"
-		lockBtn.TextColor3 = unlocked and Color3.fromRGB(120, 220, 160) or Color3.fromRGB(255, 110, 110)
-	end)
-
-	makeDraggable(actionBtn, holder, function()
-		return unlocked
-	end)
-
-	actionBtn.MouseButton1Click:Connect(function()
-		if cfg.onTrigger then
-			cfg.onTrigger(actionBtn)
-		end
-	end)
-
-	return holder
-end
-
--- ================= LÓGICA DEL JUEGO (TPS) =================
-local function getTPSBalls()
-	local list = {}
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj.Name == "TPS" then
-			table.insert(list, obj)
-		end
-	end
-	return list
-end
-
-local function claimBallOwner(ball)
-	if not ball then return end
-	local ownerVal = ball:FindFirstChild("Owner")
-	local remote = ReplicatedStorage:FindFirstChild("ChangeOwner")
-	if remote and remote:IsA("RemoteEvent") then
-		if not ownerVal or ownerVal.Value ~= player then
-			pcall(function()
-				remote:FireServer(ball)
-			end)
-		end
-	end
-end
-
--- Animación de pateo del juego (welds de piernas/brazos si existe Tweening, o fallback suave)
-local isAnimatingKick = false
-local function playKickAnimation(isSoftPass)
-	if isAnimatingKick then return end
-	isAnimatingKick = true
-	task.spawn(function()
-		local char = player.Character
-		if Tweening and char and char:FindFirstChild("Torso") then
-			local rightLeg = (not ToolManagment) or (ToolManagment.check() ~= "L")
-			local legName = rightLeg and "Right Leg" or "Left Leg"
-			local baseLeg = rightLeg and CFrame.new(0.5, -2, 0) or CFrame.new(-0.5, -2, 0)
-			local windLeg = rightLeg
-				and (CFrame.new(0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, -0.5, 0))
-				or (CFrame.new(-0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, 0.5, 0))
-			local strikeLeg = rightLeg
-				and (CFrame.new(0.5, -1.7, -1) * CFrame.fromEulerAnglesXYZ(0.78, 1, 0))
-				or (CFrame.new(-0.5, -1.7, -1) * CFrame.fromEulerAnglesXYZ(0.78, -1, 0))
-
-			pcall(function()
-				Tweening.TweenWeld(legName, baseLeg, windLeg, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.08)
-			end)
-			task.wait(isSoftPass and 0.08 or 0.14)
-			pcall(function()
-				Tweening.TweenWeld(legName, windLeg, strikeLeg, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.06)
-			end)
-			task.wait(0.14)
-			pcall(function()
-				Tweening.TweenWeld(legName, strikeLeg, baseLeg, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0.1)
-			end)
-			if ToolManagment and ToolManagment.ResetWelds then
-				pcall(function() ToolManagment.ResetWelds() end)
-			end
-		else
-			task.wait(0.14)
-		end
-		isAnimatingKick = false
-	end)
-end
-
-local function applyBallImpulse(ball, root, speed, lift, useCameraAim)
-	if not ball or not root then return end
-	claimBallOwner(ball)
-	local look = (useCameraAim and camera and camera.CFrame.LookVector) or root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then
-		flat = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-	end
-	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
-	if ToolManagment and ToolManagment.ApplyForce then
-		local ok = pcall(function()
-			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
-		end)
-		if not ok then
-			ball.AssemblyLinearVelocity = vel
-		end
-	else
-		ball.AssemblyLinearVelocity = vel
-	end
-end
-
--- Auto Timing: SIN animación; reclama dueño y anticipa/bloquea al rival dentro de tu reach
-local function triggerAutoTiming()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	for _, ball in ipairs(getTPSBalls()) do
-		if (ball.Position - root.Position).Magnitude <= math.max(state.reachVal * 1.4, 10) then
-			claimBallOwner(ball)
-			-- Leve control/desvío defensivo sin animación de patada
-			local away = (ball.Position - root.Position)
-			local dir = away.Magnitude > 0.1 and away.Unit or root.CFrame.LookVector
-			ball.AssemblyLinearVelocity = Vector3.new(dir.X * 18, 8, dir.Z * 18)
-		end
-	end
-end
-
--- Auto Despeje: CON animación de pateo y despeje fuerte
-local function triggerAutoClear()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	for _, ball in ipairs(getTPSBalls()) do
-		if (ball.Position - root.Position).Magnitude <= math.max(state.reachVal * 1.6, 12) then
-			playKickAnimation(false)
-			local power = math.max(55, state.shotPower * 1.4)
-			applyBallImpulse(ball, root, power, 28, true)
-		end
-	end
-end
-
--- Auto Pase: toque despacito hacia adelante CON animación de pateo
-local function triggerAutoSoftPass()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	for _, ball in ipairs(getTPSBalls()) do
-		if (ball.Position - root.Position).Magnitude <= math.max(state.reachVal * 1.5, 11) then
-			playKickAnimation(true)
-			local softSpeed = math.max(14, state.passPower * 0.55)
-			local softLift = math.max(4, state.passPower * 0.08)
-			applyBallImpulse(ball, root, softSpeed, softLift, false)
-		end
-	end
-end
-
--- Botones flotantes activables desde Jugabilidad
-local timingFloat = createActionFloatingButton({
-	name = "FloatingAutoTiming",
-	label = "⏱️ Auto Timing",
-	accent = Color3.fromRGB(255, 195, 65),
-	defaultPos = UDim2.new(0.75, 0, 0.55, 0),
-	onTrigger = function()
-		triggerAutoTiming()
-	end,
-})
-
-local clearFloat = createActionFloatingButton({
-	name = "FloatingAutoDespeje",
-	label = "💥 Auto Despeje",
-	accent = Color3.fromRGB(255, 95, 95),
-	defaultPos = UDim2.new(0.75, 0, 0.65, 0),
-	onTrigger = function()
-		triggerAutoClear()
-	end,
-})
-
-local passFloat = createActionFloatingButton({
-	name = "FloatingAutoPase",
-	label = "👟 Auto Pase",
-	accent = Color3.fromRGB(72, 198, 128),
-	defaultPos = UDim2.new(0.75, 0, 0.75, 0),
-	onTrigger = function()
-		triggerAutoSoftPass()
-	end,
-})
-
--- ================= VENTANA PRINCIPAL HELEXIA HUB =================
+-- ================= VENTANA PRINCIPAL HELEXIA HUB V 0.1.2 =================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainWindow"
 mainFrame.Size = UDim2.new(0, 630, 0, 385)
@@ -408,7 +219,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(0, 280, 1, 0)
 titleLbl.Position = UDim2.new(0, 30, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Helexia Hub  V 2.89"
+titleLbl.Text = "Helexia Hub  V 0.1.2"
 titleLbl.TextColor3 = Color3.fromRGB(240, 244, 250)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 13
@@ -439,7 +250,7 @@ addCorner(minBtn, 6)
 
 makeDraggable(topBar, mainFrame)
 
--- ================= SIDEBAR Y CONTENIDO =================
+-- ================= SIDEBAR Y PESTAÑAS (INICIO PRIMERO) =================
 local bodyFrame = Instance.new("Frame")
 bodyFrame.Size = UDim2.new(1, 0, 1, -40)
 bodyFrame.Position = UDim2.new(0, 0, 0, 40)
@@ -475,13 +286,14 @@ navList.Parent = sidebar
 
 local navLayout = Instance.new("UIListLayout")
 navLayout.Padding = UDim.new(0, 6)
+navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navList
 
 local footerLbl = Instance.new("TextLabel")
 footerLbl.Size = UDim2.new(1, -16, 0, 22)
 footerLbl.Position = UDim2.new(0, 8, 1, -26)
 footerLbl.BackgroundTransparency = 1
-footerLbl.Text = "V 2.89 • Helexia Hub"
+footerLbl.Text = "V 0.1.2 • Helexia Hub"
 footerLbl.TextColor3 = Color3.fromRGB(115, 125, 145)
 footerLbl.Font = Enum.Font.Gotham
 footerLbl.TextSize = 11
@@ -511,6 +323,7 @@ local function createPage(id)
 
 	local ul = Instance.new("UIListLayout")
 	ul.Padding = UDim.new(0, 10)
+	ul.SortOrder = Enum.SortOrder.LayoutOrder
 	ul.Parent = sf
 
 	ul:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
@@ -532,9 +345,10 @@ local function openTab(id)
 	end
 end
 
-local function createNav(id, text)
+local function createNav(id, text, order)
 	local b = Instance.new("TextButton")
 	b.Name = id .. "_Btn"
+	b.LayoutOrder = order
 	b.Size = UDim2.new(1, 0, 0, 36)
 	b.BackgroundColor3 = Color3.fromRGB(22, 27, 37)
 	b.Text = "  " .. text
@@ -550,11 +364,11 @@ local function createNav(id, text)
 	navBtns[id] = b
 end
 
-createNav("Inicio", "🏠  Inicio")
-createNav("Jugabilidad", "🎮  Jugabilidad")
-createNav("Hitbox", "🎯  Hitbox")
-createNav("Jugador", "🏃  Jugador")
-createNav("Mapa", "🗺️  Mapa")
+createNav("Inicio", "🏠  Inicio", 1)
+createNav("Jugabilidad", "🎮  Jugabilidad", 2)
+createNav("Hitbox", "🎯  Hitbox", 3)
+createNav("Jugador", "🏃  Jugador", 4)
+createNav("Mapa", "🗺️  Mapa", 5)
 
 local pInicio = createPage("Inicio")
 local pJugabilidad = createPage("Jugabilidad")
@@ -562,7 +376,7 @@ local pHitbox = createPage("Hitbox")
 local pJugador = createPage("Jugador")
 local pMapa = createPage("Mapa")
 
--- ================= COMPONENTES REUTILIZABLES =================
+-- ================= COMPONENTES REUTILIZABLES (TOGGLE + SLIDER CON NÚMERO EDITABLE 1..100) =================
 local function createToggleCard(parent, title, desc, initial, onChanged)
 	local card = Instance.new("Frame")
 	card.Name = title
@@ -573,7 +387,7 @@ local function createToggleCard(parent, title, desc, initial, onChanged)
 	addStroke(card, Color3.fromRGB(40, 49, 66), 1)
 
 	local tLbl = Instance.new("TextLabel")
-	tLbl.Size = UDim2.new(1, -90, 0, 20)
+	tLbl.Size = UDim2.new(1, -95, 0, 20)
 	tLbl.Position = UDim2.new(0, 14, 0, 8)
 	tLbl.BackgroundTransparency = 1
 	tLbl.Text = title
@@ -584,7 +398,7 @@ local function createToggleCard(parent, title, desc, initial, onChanged)
 	tLbl.Parent = card
 
 	local dLbl = Instance.new("TextLabel")
-	dLbl.Size = UDim2.new(1, -90, 0, 16)
+	dLbl.Size = UDim2.new(1, -95, 0, 16)
 	dLbl.Position = UDim2.new(0, 14, 0, 28)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Text = desc
@@ -596,41 +410,38 @@ local function createToggleCard(parent, title, desc, initial, onChanged)
 
 	local active = initial
 	local pill = Instance.new("TextButton")
-	pill.Size = UDim2.new(0, 48, 0, 26)
-	pill.Position = UDim2.new(1, -62, 0.5, -13)
+	pill.Size = UDim2.new(0, 54, 0, 26)
+	pill.Position = UDim2.new(1, -68, 0.5, -13)
 	pill.BackgroundColor3 = active and Color3.fromRGB(72, 198, 128) or Color3.fromRGB(52, 60, 76)
-	pill.Text = ""
+	pill.Text = active and "ON" or "OFF"
+	pill.TextColor3 = Color3.fromRGB(255, 255, 255)
+	pill.Font = Enum.Font.GothamBold
+	pill.TextSize = 10
 	pill.Parent = card
 	addCorner(pill, 99)
-
-	local knob = Instance.new("Frame")
-	knob.Size = UDim2.new(0, 20, 0, 20)
-	knob.Position = active and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
-	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	knob.Parent = pill
-	addCorner(knob, 99)
 
 	pill.MouseButton1Click:Connect(function()
 		active = not active
 		pill.BackgroundColor3 = active and Color3.fromRGB(72, 198, 128) or Color3.fromRGB(52, 60, 76)
-		knob.Position = active and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
+		pill.Text = active and "ON" or "OFF"
 		onChanged(active)
 	end)
 
 	return card
 end
 
-local function createCircleSlider100(parent, title, desc, defaultVal, onValueChanged)
+-- Slider circular 1..100 donde también se puede tocar/escribir el número directamente
+local function createEditableCircleSlider100(parent, title, desc, defaultVal, onValueChanged)
 	local card = Instance.new("Frame")
 	card.Name = title
-	card.Size = UDim2.new(1, 0, 0, 70)
+	card.Size = UDim2.new(1, 0, 0, 72)
 	card.BackgroundColor3 = Color3.fromRGB(23, 29, 41)
 	card.Parent = parent
 	addCorner(card, 10)
 	addStroke(card, Color3.fromRGB(40, 49, 66), 1)
 
 	local tLbl = Instance.new("TextLabel")
-	tLbl.Size = UDim2.new(1, -80, 0, 20)
+	tLbl.Size = UDim2.new(1, -90, 0, 20)
 	tLbl.Position = UDim2.new(0, 14, 0, 7)
 	tLbl.BackgroundTransparency = 1
 	tLbl.Text = title
@@ -640,20 +451,22 @@ local function createCircleSlider100(parent, title, desc, defaultVal, onValueCha
 	tLbl.TextXAlignment = Enum.TextXAlignment.Left
 	tLbl.Parent = card
 
-	local numLbl = Instance.new("TextLabel")
-	numLbl.Size = UDim2.new(0, 56, 0, 20)
-	numLbl.Position = UDim2.new(1, -70, 0, 7)
-	numLbl.BackgroundTransparency = 1
-	numLbl.Text = tostring(math.clamp(defaultVal, 1, 100))
-	numLbl.TextColor3 = Color3.fromRGB(84, 156, 255)
-	numLbl.Font = Enum.Font.GothamBold
-	numLbl.TextSize = 13
-	numLbl.TextXAlignment = Enum.TextXAlignment.Right
-	numLbl.Parent = card
+	local numBox = Instance.new("TextBox")
+	numBox.Size = UDim2.new(0, 52, 0, 22)
+	numBox.Position = UDim2.new(1, -66, 0, 6)
+	numBox.BackgroundColor3 = Color3.fromRGB(30, 38, 54)
+	numBox.Text = tostring(math.clamp(defaultVal, 1, 100))
+	numBox.TextColor3 = Color3.fromRGB(84, 156, 255)
+	numBox.Font = Enum.Font.GothamBold
+	numBox.TextSize = 12
+	numBox.ClearTextOnFocus = false
+	numBox.Parent = card
+	addCorner(numBox, 6)
+	addStroke(numBox, Color3.fromRGB(52, 64, 88), 1)
 
 	local dLbl = Instance.new("TextLabel")
 	dLbl.Size = UDim2.new(1, -28, 0, 14)
-	dLbl.Position = UDim2.new(0, 14, 0, 25)
+	dLbl.Position = UDim2.new(0, 14, 0, 27)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Text = desc
 	dLbl.TextColor3 = Color3.fromRGB(135, 146, 166)
@@ -664,7 +477,7 @@ local function createCircleSlider100(parent, title, desc, defaultVal, onValueCha
 
 	local barBg = Instance.new("Frame")
 	barBg.Size = UDim2.new(1, -28, 0, 6)
-	barBg.Position = UDim2.new(0, 14, 0, 50)
+	barBg.Position = UDim2.new(0, 14, 0, 52)
 	barBg.BackgroundColor3 = Color3.fromRGB(38, 46, 62)
 	barBg.Parent = card
 	addCorner(barBg, 99)
@@ -685,14 +498,26 @@ local function createCircleSlider100(parent, title, desc, defaultVal, onValueCha
 	addCorner(circle, 99)
 	addStroke(circle, Color3.fromRGB(84, 156, 255), 2)
 
+	local currentVal = math.clamp(math.floor(defaultVal + 0.5), 1, 100)
+
 	local function setVal(v)
 		local clamped = math.clamp(math.floor(v + 0.5), 1, 100)
+		currentVal = clamped
 		local alpha = (clamped - 1) / 99
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
 		circle.Position = UDim2.new(alpha, 0, 0.5, 0)
-		numLbl.Text = tostring(clamped)
+		numBox.Text = tostring(clamped)
 		onValueChanged(clamped)
 	end
+
+	numBox.FocusLost:Connect(function()
+		local parsed = tonumber(numBox.Text)
+		if parsed then
+			setVal(parsed)
+		else
+			numBox.Text = tostring(currentVal)
+		end
+	end)
 
 	local sliding = false
 	local function updateFromX(xPos)
@@ -731,7 +556,7 @@ local function createCircleSlider100(parent, title, desc, defaultVal, onValueCha
 	return card
 end
 
--- ================= PESTAÑA 1: INICIO =================
+-- ================= PESTAÑA 1: INICIO (PRIMERA PESTAÑA + JUEGO + FPS) =================
 local secTitle = Instance.new("TextLabel")
 secTitle.Size = UDim2.new(1, 0, 0, 22)
 secTitle.BackgroundTransparency = 1
@@ -745,7 +570,7 @@ secTitle.Parent = pInicio
 local subTitle = Instance.new("TextLabel")
 subTitle.Size = UDim2.new(1, 0, 0, 16)
 subTitle.BackgroundTransparency = 1
-subTitle.Text = "Resumen y estado del servidor"
+subTitle.Text = "Resumen del jugador, juego y estado del servidor"
 subTitle.TextColor3 = Color3.fromRGB(135, 146, 166)
 subTitle.Font = Enum.Font.Gotham
 subTitle.TextSize = 11
@@ -769,7 +594,7 @@ addCorner(avatar, 10)
 
 local dispLbl = Instance.new("TextLabel")
 dispLbl.Size = UDim2.new(1, -100, 0, 22)
-dispLbl.Position = UDim2.new(0, 92, 0, 14)
+dispLbl.Position = UDim2.new(0, 92, 0, 12)
 dispLbl.BackgroundTransparency = 1
 dispLbl.Text = player.DisplayName
 dispLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -780,7 +605,7 @@ dispLbl.Parent = profileCard
 
 local userLbl = Instance.new("TextLabel")
 userLbl.Size = UDim2.new(1, -100, 0, 18)
-userLbl.Position = UDim2.new(0, 92, 0, 38)
+userLbl.Position = UDim2.new(0, 92, 0, 35)
 userLbl.BackgroundTransparency = 1
 userLbl.Text = "@" .. player.Name
 userLbl.TextColor3 = Color3.fromRGB(145, 156, 176)
@@ -789,16 +614,17 @@ userLbl.TextSize = 12
 userLbl.TextXAlignment = Enum.TextXAlignment.Left
 userLbl.Parent = profileCard
 
-local supLbl = Instance.new("TextLabel")
-supLbl.Size = UDim2.new(1, -100, 0, 18)
-supLbl.Position = UDim2.new(0, 92, 0, 58)
-supLbl.BackgroundTransparency = 1
-supLbl.Text = "Helexia Hub • Supported"
-supLbl.TextColor3 = Color3.fromRGB(72, 198, 128)
-supLbl.Font = Enum.Font.GothamSemibold
-supLbl.TextSize = 12
-supLbl.TextXAlignment = Enum.TextXAlignment.Left
-supLbl.Parent = profileCard
+local gameLbl = Instance.new("TextLabel")
+gameLbl.Size = UDim2.new(1, -100, 0, 18)
+gameLbl.Position = UDim2.new(0, 92, 0, 56)
+gameLbl.BackgroundTransparency = 1
+gameLbl.Text = gameName .. " • Supported"
+gameLbl.TextColor3 = Color3.fromRGB(72, 198, 128)
+gameLbl.Font = Enum.Font.GothamSemibold
+gameLbl.TextSize = 12
+gameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+gameLbl.TextXAlignment = Enum.TextXAlignment.Left
+gameLbl.Parent = profileCard
 
 local statsGridFrame = Instance.new("Frame")
 statsGridFrame.Size = UDim2.new(1, 0, 0, 72)
@@ -844,77 +670,85 @@ local mPing = makeMetric("PING")
 local mPlrs = makeMetric("JUGADORES")
 local mSess = makeMetric("SESIÓN")
 
--- ================= PESTAÑA 2: JUGABILIDAD =================
+-- ================= PESTAÑA 2: JUGABILIDAD (ON/OFF AUTOMÁTICO AL TOCAR TPS) =================
 createToggleCard(
 	pJugabilidad,
 	"Auto Timing",
-	"Activa botón flotante (sin animación) para anular reach rival y reclamar TPS",
+	"ON: gana el TPS cuando un rival intenta quitártelo (anula su reach sin animación)",
 	false,
 	function(enabled)
 		state.autoTiming = enabled
-		timingFloat.Visible = enabled
 	end
 )
 
 createToggleCard(
 	pJugabilidad,
 	"Auto Despeje",
-	"Activa botón flotante con animación de pateo para despejar el TPS",
+	"ON: al tocar el TPS o entrar en tu reach despeja con animación de pateo",
 	false,
 	function(enabled)
 		state.autoClear = enabled
-		clearFloat.Visible = enabled
 	end
 )
 
 createToggleCard(
 	pJugabilidad,
 	"Auto Pase",
-	"Activa botón flotante con animación de pateo para dar pase despacito",
+	"ON: al tocar el TPS o entrar en tu reach da pase despacito con animación Shoot",
 	false,
 	function(enabled)
 		state.autoPass = enabled
-		passFloat.Visible = enabled
 	end
 )
 
--- ================= PESTAÑA 3: HITBOX (REACH INICIAL 7, SIN MOVER TPS AL CAMINAR) =================
+-- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES (DISCO REDONDO Y PLANO) =================
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Habilita el alcance para patear/pase/despeje sin mover el TPS al caminar",
+	"Habilita la reach circular plana en tus pies sin arrastrar el balón",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
 	end
 )
 
-createCircleSlider100(
+createEditableCircleSlider100(
 	pHitbox,
-	"Rango de Reach (Hitbox)",
-	"Distancia en studs del reach (1 - 100, inicial: 7)",
+	"Radio de Reach (Hitbox)",
+	"Ancho del disco en los pies (1 - 100, inicial: 7 — toca el número para editar)",
 	7,
 	function(val)
 		state.reachVal = val
 	end
 )
 
+createEditableCircleSlider100(
+	pHitbox,
+	"Altura de Reach (Hitbox)",
+	"Altura vertical del disco en los pies (1 - 100 — toca el número para editar)",
+	2,
+	function(val)
+		state.reachHeight = val
+	end
+)
+
 createToggleCard(
 	pHitbox,
 	"Visualizar La Reach",
-	"Muestra el área de reach solo para ti (cliente local)",
+	"Muestra el disco redondo y plano debajo de tus pies (solo tú lo ves)",
 	false,
 	function(enabled)
 		state.showReach = enabled
 	end
 )
 
+-- Disco redondo y plano debajo de los pies (solo visible localmente en camera)
 local reachVisualizer = Instance.new("Part")
-reachVisualizer.Name = "LocalReachVisualizer"
+reachVisualizer.Name = "LocalFootReachDisk"
 reachVisualizer.Shape = Enum.PartType.Cylinder
 reachVisualizer.Material = Enum.Material.ForceField
 reachVisualizer.Color = Color3.fromRGB(84, 156, 255)
-reachVisualizer.Transparency = 0.68
+reachVisualizer.Transparency = 0.65
 reachVisualizer.Anchored = true
 reachVisualizer.CanCollide = false
 reachVisualizer.CanQuery = false
@@ -923,50 +757,50 @@ reachVisualizer.CastShadow = false
 reachVisualizer.Parent = nil
 
 -- ================= PESTAÑA 4: JUGADOR =================
-createCircleSlider100(
+createEditableCircleSlider100(
 	pJugador,
 	"Potencia de Disparo (Patear)",
-	"Fuerza al patear / disparar el balón TPS (1 - 100)",
+	"Fuerza de disparo / despeje al patear el TPS (1 - 100)",
 	75,
 	function(val)
 		state.shotPower = val
 	end
 )
 
-createCircleSlider100(
+createEditableCircleSlider100(
 	pJugador,
 	"Potencia de Pase",
-	"Fuerza del pase / toque despacito hacia adelante (1 - 100)",
-	28,
+	"Fuerza del toque / pase despacito hacia adelante (1 - 100)",
+	26,
 	function(val)
 		state.passPower = val
 	end
 )
 
-createCircleSlider100(
+createEditableCircleSlider100(
 	pJugador,
 	"Jump",
-	"Ajusta la altura de salto del personaje (1 - 100)",
+	"Altura de salto del personaje (1 - 100)",
 	50,
 	function(val)
 		state.jumpVal = val
 	end
 )
 
-createCircleSlider100(
+createEditableCircleSlider100(
 	pJugador,
 	"Speed",
-	"Ajusta la velocidad WalkSpeed (1 - 100, inicial: 20)",
+	"Velocidad WalkSpeed del jugador (1 - 100, inicial: 20)",
 	20,
 	function(val)
 		state.speedVal = val
 	end
 )
 
-createCircleSlider100(
+createEditableCircleSlider100(
 	pJugador,
 	"FOV",
-	"Ajusta el campo de visión de la cámara (1 - 100)",
+	"Campo de visión de la cámara (1 - 100)",
 	70,
 	function(val)
 		state.fovVal = val
@@ -1052,10 +886,9 @@ end
 createToggleCard(
 	pMapa,
 	"TP a jugadores",
-	"Activa o desactiva el menú flotante para teletransportarte a jugadores",
+	"Activa o desactiva el menú flotante para tepear a un jugador",
 	false,
 	function(enabled)
-		state.tpMenuOpen = enabled
 		tpMenuFrame.Visible = enabled
 		if enabled then
 			refreshPlayerTPList()
@@ -1064,56 +897,202 @@ createToggleCard(
 )
 
 Players.PlayerAdded:Connect(function()
-	if state.tpMenuOpen then refreshPlayerTPList() end
+	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 Players.PlayerRemoving:Connect(function()
-	if state.tpMenuOpen then refreshPlayerTPList() end
+	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 
--- ================= LOOP DE FÍSICA DE JUGADOR Y VISUALIZADOR DE REACH =================
+-- ================= ANIMACIÓN DEL TOOL SHOOT Y FÍSICA DE BALÓN =================
+local isKickAnimPlaying = false
+local function playShootToolAnimation()
+	if isKickAnimPlaying then return end
+	isKickAnimPlaying = true
+	resolveGameModules()
+
+	task.spawn(function()
+		local char = player.Character
+		if Tweening and char and char:FindFirstChild("Torso") then
+			local useRight = (not ToolManagment) or (ToolManagment.check() ~= "L")
+			local leg = useRight and "Right Leg" or "Left Leg"
+			local base = useRight and CFrame.new(0.5, -2, 0) or CFrame.new(-0.5, -2, 0)
+			local wind = useRight
+				and (CFrame.new(0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, -0.5, 0))
+				or (CFrame.new(-0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, 0.5, 0))
+			local follow = useRight
+				and (CFrame.new(0.5, -1.5, -1) * CFrame.fromEulerAnglesXYZ(0.3490658503988659, 0, 0))
+				or (CFrame.new(-0.5, -1.5, -1) * CFrame.fromEulerAnglesXYZ(0.3490658503988659, 0, 0))
+
+			pcall(function()
+				Tweening.TweenWeld(leg, base, wind, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.08)
+			end)
+			task.wait(0.08)
+			pcall(function()
+				Tweening.TweenWeld(leg, wind, follow, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.05)
+			end)
+			task.wait(0.14)
+			pcall(function()
+				Tweening.TweenWeld(leg, follow, base, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0.1)
+			end)
+			task.wait(0.1)
+			if ToolManagment and ToolManagment.ResetWelds then
+				pcall(function() ToolManagment.ResetWelds() end)
+			end
+		else
+			task.wait(0.12)
+		end
+		isKickAnimPlaying = false
+	end)
+end
+
+local function claimBallOwner(ball)
+	local remote = ReplicatedStorage:FindFirstChild("ChangeOwner")
+	if remote and remote:IsA("RemoteEvent") then
+		pcall(function()
+			remote:FireServer(ball)
+		end)
+	end
+end
+
+local function pushBallForward(ball, root, speed, lift)
+	claimBallOwner(ball)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
+	if ToolManagment and ToolManagment.ApplyForce then
+		local ok = pcall(function()
+			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
+		end)
+		if not ok then
+			ball.AssemblyLinearVelocity = vel
+		end
+	else
+		ball.AssemblyLinearVelocity = vel
+	end
+end
+
+-- Calcula la posición del pie del jugador y comprueba si el TPS entra en el disco redondo y plano
+local function getFootPosition(char, root)
+	local rLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightFoot")
+	local lLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
+	if rLeg and lLeg then
+		local avg = (rLeg.Position + lLeg.Position) * 0.5
+		return Vector3.new(avg.X, avg.Y - 0.85, avg.Z)
+	end
+	return root.Position - Vector3.new(0, 2.7, 0)
+end
+
+local function isBallInsideFootReach(ballPos, footPos)
+	local radius = state.hitboxEnabled and state.reachVal or 3.5
+	local halfH = state.hitboxEnabled and (state.reachHeight * 0.5) or 2.2
+	local dx = ballPos.X - footPos.X
+	local dz = ballPos.Z - footPos.Z
+	local horizDistSq = (dx * dx) + (dz * dz)
+	local vertDist = math.abs(ballPos.Y - footPos.Y)
+	return horizDistSq <= (radius * radius) and vertDist <= math.max(halfH, 1.5)
+end
+
+local function isOpponentContestingBall(ballPos, myRoot)
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player and other.Character then
+			local oRoot = other.Character:FindFirstChild("HumanoidRootPart")
+			if oRoot and (oRoot.Position - ballPos).Magnitude <= 14 then
+				if (oRoot.Position - myRoot.Position).Magnitude <= 18 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- ================= LOOP PRINCIPAL (SIN LAG, SIN PATEO AL TOCAR PANTALLA) =================
+local lastClearTick = 0
+local lastPassTick = 0
+local lastTimingTick = 0
+
 RunService.Heartbeat:Connect(function()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 
 	if hum then
-		hum.WalkSpeed = state.speedVal
+		if hum.WalkSpeed ~= state.speedVal then
+			hum.WalkSpeed = state.speedVal
+		end
 		if hum.UseJumpPower then
-			hum.JumpPower = state.jumpVal
+			if hum.JumpPower ~= state.jumpVal then
+				hum.JumpPower = state.jumpVal
+			end
 		else
-			hum.JumpHeight = math.max(1, state.jumpVal * 0.25)
+			local targetH = math.max(1, state.jumpVal * 0.25)
+			if math.abs(hum.JumpHeight - targetH) > 0.05 then
+				hum.JumpHeight = targetH
+			end
 		end
 	end
 
-	if camera then
+	if camera and camera.FieldOfView ~= state.fovVal then
 		camera.FieldOfView = math.clamp(state.fovVal, 1, 100)
 	end
 
-	if root and state.showReach then
+	if not root or not char then
+		reachVisualizer.Parent = nil
+		return
+	end
+
+	local footPos = getFootPosition(char, root)
+
+	-- Visualizador redondo y plano justo debajo de tus pies (con ancho y altura configurables)
+	if state.showReach then
 		reachVisualizer.Parent = camera
 		local diam = state.reachVal * 2
-		reachVisualizer.Size = Vector3.new(1.5, diam, diam)
-		reachVisualizer.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, 0, math.rad(90))
+		reachVisualizer.Size = Vector3.new(state.reachHeight, diam, diam)
+		reachVisualizer.CFrame = CFrame.new(footPos) * CFrame.Angles(0, 0, math.rad(90))
 	else
 		reachVisualizer.Parent = nil
 	end
-end)
 
--- Patear con clic izquierdo dentro de la reach configurada (sin jalar TPS al caminar)
-mouse.Button1Down:Connect(function()
-	if not state.hitboxEnabled then return end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	for _, ball in ipairs(getTPSBalls()) do
-		if (ball.Position - root.Position).Magnitude <= state.reachVal then
-			playKickAnimation(false)
-			applyBallImpulse(ball, root, state.shotPower * 1.35, state.shotPower * 0.32, true)
+	-- Si ninguna opción automática está activa, no procesa bucles de balón
+	if not (state.autoTiming or state.autoClear or state.autoPass) then
+		return
+	end
+
+	local now = os.clock()
+	for ball in pairs(tpsBalls) do
+		if ball and ball.Parent and isBallInsideFootReach(ball.Position, footPos) then
+			-- 1. AUTO TIMING (ON): gana el TPS al rival anulando su disputa de reach, sin animación
+			if state.autoTiming and (now - lastTimingTick >= 0.06) then
+				lastTimingTick = now
+				claimBallOwner(ball)
+				if isOpponentContestingBall(ball.Position, root) then
+					-- Mantiene posesión/toque corto protegido frente al rival sin animación
+					local safeVel = (root.CFrame.LookVector * 14) + Vector3.new(0, 4, 0)
+					ball.AssemblyLinearVelocity = safeVel
+				end
+			end
+
+			-- 2. AUTO DESPEJE (ON): cada vez que toca el TPS o reach, despeja con animación de pateo
+			if state.autoClear and (now - lastClearTick >= 0.22) then
+				lastClearTick = now
+				playShootToolAnimation()
+				pushBallForward(ball, root, math.max(55, state.shotPower * 1.4), 26)
+			end
+
+			-- 3. AUTO PASE (ON): cada vez que toca el TPS o reach, da pase despacito con animación Shoot
+			if state.autoPass and (now - lastPassTick >= 0.18) then
+				lastPassTick = now
+				playShootToolAnimation()
+				pushBallForward(ball, root, math.max(14, state.passPower * 0.55), math.max(3, state.passPower * 0.08))
+			end
 		end
 	end
 end)
 
--- ================= BUSCADOR, CONTROLES HH Y MÉTRICAS =================
+-- ================= BUSCADOR, BOTÓN HH Y MÉTRICAS EN TIEMPO REAL =================
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = searchBox.Text:lower()
 	for _, p in pairs(pages) do
@@ -1151,6 +1130,7 @@ RunService.RenderStepped:Connect(function()
 		frames = 0
 		lastTick = now
 
+		gameLbl.Text = gameName .. " • Supported"
 		mFps.Text = tostring(fps)
 		local pingStat = Stats.Network.ServerStatsItem["Data Ping"]
 		mPing.Text = pingStat and (math.floor(pingStat:GetValue()) .. " ms") or "--"
