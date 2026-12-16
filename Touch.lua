@@ -183,7 +183,7 @@ barFill.Parent = barFrame
 corner(barFill, 6)
 
 local barTxt = Instance.new("TextLabel")
-barTxt.Text = "0s / 5s"
+barTxt.Text = "Cargando... 0%"
 barTxt.Font = Enum.Font.GothamBold
 barTxt.TextSize = 12
 barTxt.TextColor3 = Pal.White
@@ -834,13 +834,17 @@ task.spawn(function()
 	end
 end)
 
--- Animación de 5 segundos exactos -> luego muestra el botón flotante HH / Helexia
-task.spawn(function()
-	for s = 1, 5 do
-		barFill.Size = UDim2.new(s / 5, 0, 1, 0)
-		barTxt.Text = s .. "s / 5s"
-		task.wait(1)
-	end
-	anim:Destroy()
-	floatBtn.Visible = true
-end)
+-- Bucle directo de 5 segundos sin depender de task.spawn inicial
+local tStart = os.clock()
+while (os.clock() - tStart) < 5 do
+	local pct = math.clamp((os.clock() - tStart) / 5, 0, 1)
+	barFill.Size = UDim2.new(math.max(0.04, pct), 0, 1, 0)
+	barTxt.Text = string.format("Cargando... %d%%", math.floor(pct * 100))
+	task.wait(0.05)
+end
+
+barFill.Size = UDim2.new(1, 0, 1, 0)
+barTxt.Text = "Cargando... 100%"
+task.wait(0.1)
+anim:Destroy()
+floatBtn.Visible = true
