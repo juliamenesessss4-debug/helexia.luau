@@ -54,7 +54,6 @@ end
 
 -- ==========================================
 -- 1. ANIMACIÓN INICIAL (5 SEGUNDOS)
--- Decoración navideña compacta, no tapa toda la pantalla
 -- ==========================================
 local IntroCard = Instance.new("Frame")
 IntroCard.Name = "HelexiaIntro"
@@ -270,7 +269,6 @@ SearchInput.Parent = LeftPanel
 round(SearchInput, 7)
 border(SearchInput, PALETTE.Line, 1)
 
--- Scroll vertical para subir y bajar por las pestañas
 local TabScroll = Instance.new("ScrollingFrame")
 TabScroll.Name = "TabsScroll"
 TabScroll.Size = UDim2.new(1, -10, 1, -72)
@@ -368,7 +366,6 @@ local function makeTab(name, icon, accent)
 	ind.Parent = btn
 	round(ind, 99)
 
-	-- Scroll vertical para subir y bajar por las opciones de cada pestaña
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = name .. "_Page"
 	scroll.Size = UDim2.new(1, 0, 1, 0)
@@ -538,7 +535,7 @@ local keepSpeed = false
 local noclipOn = false
 local infJumpOn = false
 
-local sheriffWasAlive = false
+local lastTpPosition = nil
 local tpCooldown = 0
 local lastAttackTime = 0
 
@@ -643,24 +640,74 @@ local function refreshPlayerEsp(plr)
 	end
 end
 
--- Busca el arma caída cuando matan al Sheriff
-local function findDroppedGunPart()
-	for _, obj in ipairs(Workspace:GetChildren()) do
-		if obj:IsA("BasePart") and string.lower(obj.Name) == "gunrop" then
-			return obj
-		elseif obj:IsA("Tool") and string.lower(obj.Name) == "gun" and not obj:IsDescendantOf(Players) then
-			return obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+-- Busca el arma caída del Sheriff con cualquier nombre común
+local GUN_NAME_TOKENS = { "gun", "revolver", "pistol", "sheriff", "deagle", "blaster" }
+
+local function nameMatchesGun(objName)
+	local n = string.lower(objName)
+	for _, token in ipairs(GUN_NAME_TOKENS) do
+		if string.find(n, token, 1, true) then
+			return true
 		end
 	end
-	for _, folder in ipairs(Workspace:GetChildren()) do
-		if folder:IsA("Folder") or folder:IsA("Model") then
-			for _, obj in ipairs(folder:GetChildren()) do
-				if obj:IsA("BasePart") and string.lower(obj.Name) == "gunrop" then
-					return obj
+	return false
+end
+
+local function extractPartFromGunObject(obj)
+	if not obj then return nil end
+	if obj:IsA("BasePart") then
+		return obj
+	elseif obj:IsA("Tool") or obj:IsA("Model") then
+		return obj:FindFirstChild("Handle")
+			or obj:FindFirstChild("Gun")
+			or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return nil
+end
+
+local function isInsideAnyPlayer(inst)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character and inst:IsDescendantOf(plr.Character) then
+			return true
+		end
+		local pack = plr:FindFirstChildOfClass("Backpack")
+		if pack and inst:IsDescendantOf(pack) then
+			return true
+		end
+	end
+	return false
+end
+
+local function findDroppedGunPart()
+	-- 1. Revisión rápida en hijos directos y contenedores comunes del mapa
+	local containers = { Workspace }
+	for _, child in ipairs(Workspace:GetChildren()) do
+		if child:IsA("Folder") or child:IsA("Model") then
+			table.insert(containers, child)
+		end
+	end
+
+	for _, container in ipairs(containers) do
+		for _, obj in ipairs(container:GetChildren()) do
+			if not isInsideAnyPlayer(obj) and obj.Name ~= "HelexiaGunMarker" then
+				if (obj:IsA("BasePart") or obj:IsA("Tool") or obj:IsA("Model")) and nameMatchesGun(obj.Name) then
+					local p = extractPartFromGunObject(obj)
+					if p then return p end
 				end
 			end
 		end
 	end
+
+	-- 2. Respaldo en descendientes si está anidada en un sub-modelo
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if not isInsideAnyPlayer(obj) and obj.Name ~= "HelexiaGunMarker" then
+			if (obj:IsA("BasePart") or obj:IsA("Tool") or obj:IsA("Model")) and nameMatchesGun(obj.Name) then
+				local p = extractPartFromGunObject(obj)
+				if p then return p end
+			end
+		end
+	end
+
 	return nil
 end
 
@@ -672,8 +719,8 @@ local function tpToPart(part)
 	end
 end
 
--- Apunta y dispara/lanza en cualquier lugar (atravesando paredes) al objetivo elegido
-local function aimAndAttackAnywhere(roleKind, targetHrp)
+-- Disparo/lanzamiento hacia el objetivo sin bloquearse por paredes
+local function triggerAttackToward(roleKind, targetHrp)
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -687,7 +734,7 @@ local function aimAndAttackAnywhere(roleKind, targetHrp)
 		hum:EquipTool(tool)
 	end
 
-	local aimPos = targetHrp.Position + Vector3.new(0, 0.8, 0)
+	local aimPos = targetHrp.Position + Vector3.new(0, 0.6, 0)
 	local flatLook = Vector3.new(aimPos.X, hrp.Position.Y, aimPos.Z)
 	hrp.CFrame = CFrame.lookAt(hrp.Position, flatLook)
 
@@ -696,19 +743,30 @@ local function aimAndAttackAnywhere(roleKind, targetHrp)
 		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aimPos)
 	end
 
+	-- Disparar eventos remotos internos de la herramienta si existen (útil cuando la bala atraviesa o usa origen/destino)
+	for _, desc in ipairs(tool:GetDescendants()) do
+		if desc:IsA("RemoteEvent") then
+			pcall(function()
+				desc:FireServer(aimPos, targetHrp)
+			end)
+			pcall(function()
+				desc:FireServer(targetHrp.Position)
+			end)
+		end
+	end
+
 	pcall(function()
 		tool:Activate()
 	end)
 
-	-- Intento auxiliar con clic virtual si la herramienta requiere input de pantalla/ratón
 	if VirtualInputManager and cam then
-		local centerX = cam.ViewportSize.X * 0.5
-		local centerY = cam.ViewportSize.Y * 0.5
+		local cx = cam.ViewportSize.X * 0.5
+		local cy = cam.ViewportSize.Y * 0.5
 		pcall(function()
-			VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
-			task.delay(0.04, function()
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+			task.delay(0.03, function()
 				pcall(function()
-					VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+					VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
 				end)
 			end)
 		end)
@@ -823,9 +881,9 @@ local pingLbl = makeStat("PING")
 local playersLbl = makeStat("JUGADORES")
 
 -- Pestaña: Murder
-makeSection(murderPage, "Ventajas Murder", "Lanzar cuchillo al Sheriff en cualquier lugar")
+makeSection(murderPage, "Ventajas Murder", "Lanzar cuchillo al Sheriff, seguimiento y ESP")
 
-makeToggle(murderPage, "Lanzar Cuchillo al Sheriff (Cualquier Lugar)", false, function(on)
+makeToggle(murderPage, "Lanzar Cuchillo al Sheriff (Sin Paredes)", false, function(on)
 	murderAutoThrowAny = on
 end)
 
@@ -850,9 +908,9 @@ makeAction(murderPage, "Teletransportarse al Sheriff", "TP Sheriff", PALETTE.Red
 end)
 
 -- Pestaña: Sheriff
-makeSection(sheriffPage, "Ventajas Sheriff", "Disparo al Murderer en cualquier lugar y Auto TP arma")
+makeSection(sheriffPage, "Ventajas Sheriff", "Disparo al Murderer y Auto TP al arma caída")
 
-makeToggle(sheriffPage, "Disparar al Murderer (Cualquier Lugar)", false, function(on)
+makeToggle(sheriffPage, "Disparar al Murderer (Sin Paredes)", false, function(on)
 	sheriffAutoShootAny = on
 end)
 
@@ -860,8 +918,9 @@ makeToggle(sheriffPage, "Auto Equipar Arma del Sheriff", false, function(on)
 	sheriffAutoEquip = on
 end)
 
-makeToggle(sheriffPage, "Auto TP Arma Sheriff (Cuando matan al Sheriff)", false, function(on)
+makeToggle(sheriffPage, "Auto TP Arma Sheriff (Cualquier Nombre)", false, function(on)
 	autoTpOnSheriffDeath = on
+	lastTpPosition = nil
 end)
 
 makeToggle(sheriffPage, "ESP Arma Caída (Gun)", false, function(on)
@@ -1030,7 +1089,6 @@ RunService.RenderStepped:Connect(function()
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
 	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
 
-	-- Auto equipar arma de Sheriff si está activado
 	if sheriffAutoEquip and myChar and myHum and myHum.Health > 0 then
 		local pack = LocalPlayer:FindFirstChildOfClass("Backpack")
 		local gun = findRoleTool(pack, "sheriff")
@@ -1039,25 +1097,24 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Ventaja Sheriff: disparar al Murderer en cualquier lugar
+	-- Disparo automático del Sheriff al Murderer sin filtro de pared
 	if sheriffAutoShootAny and myChar and myHrp and (now - lastAttackTime) >= 0.35 then
 		local _, murderHrp = getAliveTarget("Murderer")
 		if murderHrp then
 			lastAttackTime = now
-			aimAndAttackAnywhere("sheriff", murderHrp)
+			triggerAttackToward("sheriff", murderHrp)
 		end
 	end
 
-	-- Ventaja Murder: lanzar cuchillo al Sheriff en cualquier lugar
+	-- Lanzamiento automático del Murderer al Sheriff sin filtro de pared
 	if murderAutoThrowAny and myChar and myHrp and (now - lastAttackTime) >= 0.4 then
 		local _, sheriffHrp = getAliveTarget("Sheriff")
 		if sheriffHrp then
 			lastAttackTime = now
-			aimAndAttackAnywhere("murder", sheriffHrp)
+			triggerAttackToward("murder", sheriffHrp)
 		end
 	end
 
-	-- Seguimiento al Sheriff para Murder
 	if murderSilentChase and myHrp and myHum and myHum.Health > 0 then
 		local _, sheriffHrp = getAliveTarget("Sheriff")
 		if sheriffHrp and (sheriffHrp.Position - myHrp.Position).Magnitude > 4 then
@@ -1065,26 +1122,26 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Mantener velocidad configurada sin sobrecargar
 	if keepSpeed and myHum and myHum.WalkSpeed ~= walkSpeedVal then
 		myHum.WalkSpeed = walkSpeedVal
 	end
 
-	-- Chequeo periódico (cada 0.2s) para ESP y Auto TP al morir el Sheriff
-	if now - lastSlowCheck >= 0.2 then
+	-- Chequeo periódico cada 0.25s para mantener cero lag
+	if now - lastSlowCheck >= 0.25 then
 		lastSlowCheck = now
 
-		local sheriffAlive = (getAliveTarget("Sheriff") ~= nil)
 		local droppedGun = findDroppedGunPart()
 
-		if autoTpOnSheriffDeath and sheriffWasAlive and not sheriffAlive and droppedGun and (now - tpCooldown) >= 1.5 then
-			tpCooldown = now
-			tpToPart(droppedGun)
-		elseif autoTpOnSheriffDeath and droppedGun and myHrp and (myHrp.Position - droppedGun.Position).Magnitude > 6 and (now - tpCooldown) >= 1.5 then
-			tpCooldown = now
-			tpToPart(droppedGun)
+		if autoTpOnSheriffDeath and droppedGun and myHrp and (now - tpCooldown) >= 1.2 then
+			local movedOrNew = (not lastTpPosition) or ((droppedGun.Position - lastTpPosition).Magnitude > 2.5)
+			if movedOrNew and (myHrp.Position - droppedGun.Position).Magnitude > 4.5 then
+				tpCooldown = now
+				lastTpPosition = droppedGun.Position
+				tpToPart(droppedGun)
+			end
+		elseif not droppedGun then
+			lastTpPosition = nil
 		end
-		sheriffWasAlive = sheriffAlive
 
 		if espPlayers then
 			for _, p in ipairs(Players:GetPlayers()) do
@@ -1100,7 +1157,7 @@ RunService.RenderStepped:Connect(function()
 				if not marker then
 					marker = Instance.new("BillboardGui")
 					marker.Name = "HelexiaGunMarker"
-					marker.Size = UDim2.new(0, 95, 0, 24)
+					marker.Size = UDim2.new(0, 100, 0, 24)
 					marker.AlwaysOnTop = true
 					marker.Parent = Workspace
 
