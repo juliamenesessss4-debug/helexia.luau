@@ -1,4 +1,4 @@
--- HELEXIA HUB V 0.1.2 | Hecho por Polot (TPS Edition - Reach Nativo con Tools, Sin Lag)
+-- HELEXIA HUB V 0.1.2 | Hecho por Polot (TPS Edition - Reach PvP, Auto Tiro Atrás & Potencia Real, Sin Lag)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -10,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
+local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
 local startTime = os.clock()
 
@@ -29,7 +30,7 @@ task.spawn(function()
 	end
 end)
 
--- ================= CACHÉ DE BALONES TPS (SIN LAG) =================
+-- ================= CACHÉ DE BALONES TPS (SIN LAG, INCLUYE PVP Y CARGA TARDÍA) =================
 local tpsBalls = {}
 local function registerBall(obj)
 	if obj:IsA("BasePart") and obj.Name == "TPS" then
@@ -43,6 +44,14 @@ workspace.DescendantAdded:Connect(registerBall)
 workspace.DescendantRemoving:Connect(function(obj)
 	tpsBalls[obj] = nil
 end)
+
+local function rescanBallsLight()
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") and obj.Name == "TPS" then
+			tpsBalls[obj] = true
+		end
+	end
+end
 
 -- ================= MÓDULOS DE TOOLS (SHOOT, PASE, GK, CABESITA, TACKLE) =================
 local ToolManagment = nil
@@ -92,6 +101,7 @@ local state = {
 	autoTimingON = false,
 	autoClearON = false,
 	autoPassON = false,
+	autoBackShotON = false,
 
 	passPower = 26,
 	shotPower = 75,
@@ -421,7 +431,7 @@ local function createManualActionFloatingButton(cfg)
 	}
 end
 
--- ================= MECÁNICAS DEL BALÓN TPS Y REACH NATIVO PARA TOOLS =================
+-- ================= MECÁNICAS DEL BALÓN TPS, POTENCIA, TIRO ATRÁS Y SOMBRERITO =================
 local isKickAnimPlaying = false
 local function playShootToolAnimation()
 	if isKickAnimPlaying then return end
@@ -481,14 +491,8 @@ local function getActiveLegName()
 	return "Right Leg"
 end
 
-local function pushBallForward(ball, root, speed, lift)
+local function applyVelocityToBall(ball, vel)
 	claimBallOwner(ball)
-	local look = root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then
-		flat = Vector3.new(0, 0, -1)
-	end
-	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
 	if ToolManagment and ToolManagment.ApplyForce then
 		local ok = pcall(function()
 			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, getActiveLegName(), true)
@@ -501,16 +505,31 @@ local function pushBallForward(ball, root, speed, lift)
 	end
 end
 
+-- Usa Potencia de Disparo (Patear) real (1 - 100)
+local function getShotSpeedFromSlider()
+	return math.clamp(state.shotPower * 1.45, 10, 145)
+end
+
+local function pushBallDirection(ball, root, dirVec, speed, lift)
+	local flat = Vector3.new(dirVec.X, 0, dirVec.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
+	applyVelocityToBall(ball, vel)
+end
+
+-- Sombrerito manual con rebote más bajo y controlado (jugador + 0.5 studs con Shoot)
 local function triggerManualSombrero()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not root then return end
 
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	local playerHeight = (hum and hum.HipHeight and hum.HipHeight > 0 and (hum.HipHeight * 2.5)) or 5
-	local targetHeight = playerHeight + 0.5
+	local playerHeight = (hum and hum.HipHeight and hum.HipHeight > 0 and (hum.HipHeight * 2.2)) or 4.5
+	local targetHeight = math.max(2.2, (playerHeight * 0.55) + 0.5)
 	local gravity = workspace.Gravity > 0 and workspace.Gravity or 196.2
-	local upVel = math.sqrt(math.max(2 * gravity * targetHeight, 80))
+	local upVel = math.sqrt(math.max(2 * gravity * targetHeight, 24)) * 0.65
 
 	local look = root.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
@@ -522,23 +541,13 @@ local function triggerManualSombrero()
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and (ball.Position - root.Position).Magnitude <= searchRadius then
 			playShootToolAnimation()
-			claimBallOwner(ball)
-			local vel = (flat.Unit * 10) + Vector3.new(0, upVel, 0)
-			if ToolManagment and ToolManagment.ApplyForce then
-				local ok = pcall(function()
-					ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, getActiveLegName(), true)
-				end)
-				if not ok then
-					ball.AssemblyLinearVelocity = vel
-				end
-			else
-				ball.AssemblyLinearVelocity = vel
-			end
+			local vel = (flat.Unit * 8) + Vector3.new(0, upVel, 0)
+			applyVelocityToBall(ball, vel)
 		end
 	end
 end
 
--- ================= REACH NATIVO CON MISMA MEDIDA EN RADIO Y ALTURA =================
+-- ================= REACH / HITBOX DEL PIE HACIA ARRIBA (EN TODO LADO INCLUIDO PVP) =================
 local hasFireTouch = (typeof(firetouchinterest) == "function")
 
 local function getFootPosition(char, root)
@@ -551,22 +560,27 @@ local function getFootPosition(char, root)
 	return root.Position - Vector3.new(0, 2.7, 0)
 end
 
--- La altura usa exactamente el mismo valor configurado en Reach / Hitbox
+-- Altura igual al valor puesto en Reach / Hitbox, medida desde el pie hacia arriba
 local function getReachValue()
 	return state.reachVal
 end
 
 local function isBallInsideReach(ballPos, char, root)
-	if not state.hitboxEnabled then
-		return (ballPos - root.Position).Magnitude <= 5
-	end
 	local reachSize = getReachValue()
 	local footPos = getFootPosition(char, root)
+
+	if not state.hitboxEnabled then
+		local dx = ballPos.X - footPos.X
+		local dz = ballPos.Z - footPos.Z
+		local dy = ballPos.Y - footPos.Y
+		return ((dx * dx) + (dz * dz)) <= 25 and dy >= -2 and dy <= 6
+	end
+
 	local dx = ballPos.X - footPos.X
 	local dz = ballPos.Z - footPos.Z
 	local horizDistSq = (dx * dx) + (dz * dz)
-	local vertDist = math.abs(ballPos.Y - footPos.Y)
-	return horizDistSq <= (reachSize * reachSize) and vertDist <= reachSize
+	local heightAboveFoot = ballPos.Y - footPos.Y
+	return horizDistSq <= (reachSize * reachSize) and heightAboveFoot >= -1.5 and heightAboveFoot <= reachSize
 end
 
 local function triggerNativeToolTouchOnBall(char, ball)
@@ -589,11 +603,81 @@ local function triggerNativeToolTouchOnBall(char, ball)
 	end
 end
 
+-- Disparo real al soltar tool equipada (Shoot / Pase / GK / Cabesita) respetando Potencia de Disparo
+local pendingToolCharge = false
+local toolChargeStart = 0
+
+local function onToolReleaseKick()
+	if not state.hitboxEnabled then return end
+	local tool = getEquippedTool()
+	if not tool then return end
+
+	resolveGameModules()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not root then return end
+
+	local toolName = tool.Name:lower()
+	local isPassTool = toolName:find("pass") or toolName:find("pase")
+	local heldTime = pendingToolCharge and math.clamp(os.clock() - toolChargeStart, 0.15, 1.5) or 0.65
+	local chargeFactor = math.clamp(heldTime / 1.0, 0.35, 1.25)
+
+	for ball in pairs(tpsBalls) do
+		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
+			claimBallOwner(ball)
+			triggerNativeToolTouchOnBall(char, ball)
+
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.01 then
+				flat = Vector3.new(0, 0, -1)
+			end
+
+			if isPassTool then
+				local pSpeed = math.clamp(state.passPower * 0.75 * chargeFactor, 8, 95)
+				pushBallDirection(ball, root, flat.Unit, pSpeed, math.clamp(state.passPower * 0.08, 2, 12))
+			else
+				local sSpeed = math.clamp(getShotSpeedFromSlider() * chargeFactor, 12, 165)
+				pushBallDirection(ball, root, flat.Unit, sSpeed, math.clamp(state.shotPower * 0.18, 5, 28))
+			end
+		end
+	end
+	pendingToolCharge = false
+end
+
+mouse.Button1Down:Connect(function()
+	if getEquippedTool() then
+		pendingToolCharge = true
+		toolChargeStart = os.clock()
+	end
+end)
+
+mouse.Button1Up:Connect(function()
+	if pendingToolCharge then
+		onToolReleaseKick()
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.ButtonR2 and getEquippedTool() then
+		pendingToolCharge = true
+		toolChargeStart = os.clock()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.ButtonR2 and pendingToolCharge then
+		onToolReleaseKick()
+	end
+end)
+
+-- ================= BOTONES FLOTANTES DE JUGABILIDAD =================
 local timingFloat = createToggleFloatingButton({
 	name = "FloatingAutoTiming",
 	title = "Auto Timing",
 	accent = Color3.fromRGB(255, 195, 65),
-	defaultPos = UDim2.new(0.72, 0, 0.45, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.40, 0),
 	onStateChanged = function(isOn)
 		state.autoTimingON = isOn
 	end,
@@ -603,7 +687,7 @@ local clearFloat = createToggleFloatingButton({
 	name = "FloatingAutoDespeje",
 	title = "Auto Despeje",
 	accent = Color3.fromRGB(255, 95, 95),
-	defaultPos = UDim2.new(0.72, 0, 0.56, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.51, 0),
 	onStateChanged = function(isOn)
 		state.autoClearON = isOn
 	end,
@@ -613,9 +697,19 @@ local passFloat = createToggleFloatingButton({
 	name = "FloatingAutoPase",
 	title = "Auto Pase",
 	accent = Color3.fromRGB(72, 198, 128),
-	defaultPos = UDim2.new(0.72, 0, 0.67, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.62, 0),
 	onStateChanged = function(isOn)
 		state.autoPassON = isOn
+	end,
+})
+
+local backShotFloat = createToggleFloatingButton({
+	name = "FloatingAutoTiroAtras",
+	title = "Auto Tiro atrás",
+	accent = Color3.fromRGB(255, 130, 65),
+	defaultPos = UDim2.new(0.72, 0, 0.73, 0),
+	onStateChanged = function(isOn)
+		state.autoBackShotON = isOn
 	end,
 })
 
@@ -623,7 +717,7 @@ local sombreroFloat = createManualActionFloatingButton({
 	name = "FloatingSombrerito",
 	title = "Sombrerito",
 	accent = Color3.fromRGB(165, 125, 255),
-	defaultPos = UDim2.new(0.72, 0, 0.78, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.84, 0),
 	onTrigger = function()
 		triggerManualSombrero()
 	end,
@@ -1158,30 +1252,41 @@ createToggleCard(
 
 createToggleCard(
 	pJugabilidad,
+	"Botón Auto Tiro atrás",
+	"Activa/desactiva botón con candado para tirar el TPS hacia atrás con tu potencia",
+	false,
+	function(visible)
+		backShotFloat.SetVisible(visible)
+	end
+)
+
+createToggleCard(
+	pJugabilidad,
 	"Botón Sombrerito",
-	"Activa/desactiva botón manual con candado (jugador + 0.5 studs con Shoot)",
+	"Activa/desactiva botón manual con candado (toque controlado + 0.5 studs)",
 	false,
 	function(visible)
 		sombreroFloat.SetVisible(visible)
 	end
 )
 
--- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES Y TOOLS =================
+-- ================= PESTAÑA 3: HITBOX / REACH DEL PIE HACIA ARRIBA =================
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Funciona con tus tools usando el mismo valor de Reach / Hitbox en radio y altura",
+	"Funciona en todo lado (incluye PvP) desde el pie hacia arriba según el tamaño puesto",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
 		resolveGameModules()
+		rescanBallsLight()
 	end
 )
 
 createEditableCircleSlider100(
 	pHitbox,
 	"Reach / Hitbox",
-	"Misma medida para radio y altura de la Reach / Hitbox (1 - 100, inicial: 7)",
+	"Radio y altura desde el pie hacia arriba (1 - 100, inicial: 7)",
 	7,
 	function(val)
 		state.reachVal = val
@@ -1191,7 +1296,7 @@ createEditableCircleSlider100(
 createToggleCard(
 	pHitbox,
 	"Visualizar La Reach",
-	"Muestra el disco redondo y plano debajo de tus pies (no afecta la hitbox)",
+	"Muestra solo el disco plano y redondo debajo de tus pies (no estira su altura)",
 	false,
 	function(enabled)
 		state.showReach = enabled
@@ -1254,7 +1359,7 @@ createToggleCard(
 createEditableCircleSlider100(
 	pJugador,
 	"Potencia de Disparo (Patear)",
-	"Fuerza de disparo / despeje al patear el TPS (1 - 100)",
+	"Fuerza de disparo / despeje / tiro atrás al patear el TPS (1 - 100)",
 	75,
 	function(val)
 		state.shotPower = val
@@ -1397,19 +1502,21 @@ Players.PlayerRemoving:Connect(function()
 	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 
--- ================= LOOP PRINCIPAL (REACH NATIVO SOLO CUANDO LA TOOL GOLPEA) =================
+-- ================= LOOP PRINCIPAL LIGERO (PVP, REACH DEL PIE HACIA ARRIBA, TIRO ATRÁS) =================
 local lastClearTick = 0
 local lastPassTick = 0
 local lastTimingTick = 0
+local lastBackShotTick = 0
 local lastNativeTouchTick = 0
-local lastModuleCheck = 0
+local lastRescanTick = 0
 local appliedSpeed, appliedJump, appliedFov = -1, -1, -1
 
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
-	if now - lastModuleCheck >= 1.5 then
-		lastModuleCheck = now
+	if now - lastRescanTick >= 2.5 then
+		lastRescanTick = now
 		resolveGameModules()
+		rescanBallsLight()
 	end
 
 	local char = player.Character
@@ -1443,32 +1550,38 @@ RunService.Heartbeat:Connect(function()
 
 	local footPos = getFootPosition(char, root)
 
+	-- Visualización plana y redonda en los pies (no estira su altura)
 	if state.showReach then
 		reachVisualizer.Parent = camera
 		local diam = getReachValue() * 2
-		reachVisualizer.Size = Vector3.new(getReachValue(), diam, diam)
+		reachVisualizer.Size = Vector3.new(0.35, diam, diam)
 		reachVisualizer.CFrame = CFrame.new(footPos) * CFrame.Angles(0, 0, math.rad(90))
 	else
 		reachVisualizer.Parent = nil
 	end
 
-	if not (state.hitboxEnabled or state.autoTimingON or state.autoClearON or state.autoPassON) then
+	if not (state.hitboxEnabled or state.autoTimingON or state.autoClearON or state.autoPassON or state.autoBackShotON) then
 		return
 	end
 
 	local equippedTool = getEquippedTool()
-	local isToolActiveAction = false
-	if ToolManagment and ToolManagment.GetUsing then
+	local isToolActiveAction = pendingToolCharge or (hum and hum.PlatformStand) or false
+	if not isToolActiveAction and ToolManagment and ToolManagment.GetUsing then
 		local ok, using = pcall(function() return ToolManagment.GetUsing() end)
 		isToolActiveAction = ok and using == true
 	end
-	if hum and hum.PlatformStand then
-		isToolActiveAction = true
+
+	local look = root.CFrame.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if flatLook.Magnitude < 0.01 then
+		flatLook = Vector3.new(0, 0, -1)
 	end
+	flatLook = flatLook.Unit
+	local backDir = -flatLook
 
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-			if state.hitboxEnabled and equippedTool and isToolActiveAction and (now - lastNativeTouchTick >= 0.04) then
+			if state.hitboxEnabled and equippedTool and isToolActiveAction and (now - lastNativeTouchTick >= 0.05) then
 				lastNativeTouchTick = now
 				claimBallOwner(ball)
 				triggerNativeToolTouchOnBall(char, ball)
@@ -1479,14 +1592,19 @@ RunService.Heartbeat:Connect(function()
 				claimBallOwner(ball)
 			end
 
-			if state.autoClearON and (now - lastClearTick >= 0.24) then
+			if state.autoBackShotON and (now - lastBackShotTick >= 0.22) then
+				lastBackShotTick = now
+				playShootToolAnimation()
+				local bSpeed = math.clamp(getShotSpeedFromSlider() * 0.85, 14, 130)
+				pushBallDirection(ball, root, backDir, bSpeed, math.clamp(state.shotPower * 0.14, 4, 22))
+			elseif state.autoClearON and (now - lastClearTick >= 0.22) then
 				lastClearTick = now
 				playShootToolAnimation()
-				pushBallForward(ball, root, math.max(55, state.shotPower * 1.4), 26)
+				pushBallDirection(ball, root, flatLook, getShotSpeedFromSlider(), math.clamp(state.shotPower * 0.22, 8, 30))
 			elseif state.autoPassON and (now - lastPassTick >= 0.20) then
 				lastPassTick = now
 				playShootToolAnimation()
-				pushBallForward(ball, root, math.max(14, state.passPower * 0.55), math.max(3, state.passPower * 0.08))
+				pushBallDirection(ball, root, flatLook, math.clamp(state.passPower * 0.65, 10, 80), math.clamp(state.passPower * 0.08, 2, 10))
 			end
 		end
 	end
