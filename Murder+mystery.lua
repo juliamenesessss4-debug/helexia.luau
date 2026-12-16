@@ -6,7 +6,6 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
-local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -714,13 +713,12 @@ local function aimAndUseTool(roleKind, targetHrp)
 end
 
 -- ==========================================
--- 6. PESTAÑAS DEL MENÚ
+-- 6. PESTAÑAS DEL MENÚ (SIN PESTAÑA MAPA)
 -- ==========================================
 local inicioPage = makeTab("Inicio", "🏠", PALETTE.Gold)
 local murderPage = makeTab("Murder", "🔪", PALETTE.Red)
 local sheriffPage = makeTab("Sheriff", "🔫", PALETTE.Blue)
 local jugadorPage = makeTab("Jugador", "👤", PALETTE.Green)
-local mundoPage = makeTab("Mundo", "🌐", PALETTE.Gold)
 
 -- Pestaña: Inicio
 makeSection(inicioPage, "Inicio", "Estado del servidor • Edición Navidad 🎄")
@@ -821,7 +819,7 @@ local fpsLbl = makeStat("FPS")
 local pingLbl = makeStat("PING")
 local playersLbl = makeStat("JUGADORES")
 
--- Pestaña: Murder (Ventajas exclusivas para Murderer)
+-- Pestaña: Murder
 makeSection(murderPage, "Ventajas Murder", "Lanzar cuchillo al Sheriff, seguimiento y ESP")
 
 makeToggle(murderPage, "Lanzar Cuchillo si ves al Sheriff", false, function(on)
@@ -848,7 +846,7 @@ makeAction(murderPage, "Teletransportarse al Sheriff", "TP Sheriff", PALETTE.Red
 	end
 end)
 
--- Pestaña: Sheriff (Ventajas para Sheriff + Auto TP Arma al morir el Sheriff)
+-- Pestaña: Sheriff
 makeSection(sheriffPage, "Ventajas Sheriff", "Disparo al Murderer y Auto TP al arma caída")
 
 makeToggle(sheriffPage, "Disparar si ves al Murderer", false, function(on)
@@ -910,20 +908,6 @@ end)
 
 makeToggle(jugadorPage, "Noclip (Atravesar paredes)", false, function(on)
 	noclipOn = on
-end)
-
--- Pestaña: Mundo (Sin nieve en el mapa, solo iluminación/vista)
-makeSection(mundoPage, "Mundo", "Visibilidad y ajustes del mapa")
-
-makeToggle(mundoPage, "FullBright (Ver claro en zonas oscuras)", false, function(on)
-	if on then
-		Lighting.Brightness = 2.5
-		Lighting.ClockTime = 14
-		Lighting.GlobalShadows = false
-	else
-		Lighting.Brightness = 1
-		Lighting.GlobalShadows = true
-	end
 end)
 
 -- Filtrado en buscador lateral
