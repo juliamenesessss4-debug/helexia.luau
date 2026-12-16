@@ -44,24 +44,43 @@ workspace.DescendantRemoving:Connect(function(obj)
 	tpsBalls[obj] = nil
 end)
 
--- ================= MÓDULOS DEL TOOL SHOOT (SI EXISTEN) =================
+-- ================= DETECTOR DE CUALQUIER TOOL Y MÓDULOS =================
 local ToolManagment = nil
 local Tweening = nil
-local function resolveGameModules()
-	if ToolManagment and Tweening then return end
-	pcall(function()
-		local char = player.Character
-		local bp = player:FindFirstChild("Backpack")
-		local shootTool = (char and char:FindFirstChild("Shoot")) or (bp and bp:FindFirstChild("Shoot"))
-		if not shootTool then
-			shootTool = (char and char:FindFirstChildOfClass("Tool")) or (bp and bp:FindFirstChildOfClass("Tool"))
+local activeToolName = "Ninguna"
+
+local function getEquippedOrAvailableTool()
+	local char = player.Character
+	local bp = player:FindFirstChild("Backpack")
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") then
+				return item
+			end
 		end
-		if shootTool and shootTool.Parent then
-			local tm = shootTool.Parent:FindFirstChild("ToolManagment")
+	end
+	if bp then
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") then
+				return item
+			end
+		end
+	end
+	return nil
+end
+
+local function resolveGameModules()
+	local tool = getEquippedOrAvailableTool()
+	activeToolName = tool and tool.Name or "Ninguna"
+
+	pcall(function()
+		local container = tool and tool.Parent
+		if container then
+			local tm = container:FindFirstChild("ToolManagment")
 			if tm and tm:IsA("ModuleScript") then
 				ToolManagment = require(tm)
 			end
-			local mm = shootTool.Parent:FindFirstChild("Module_Management")
+			local mm = container:FindFirstChild("Module_Management")
 			local tw = mm and mm:FindFirstChild("Tweening")
 			if tw and tw:IsA("ModuleScript") then
 				Tweening = require(tw)
@@ -405,7 +424,7 @@ local function createManualActionFloatingButton(cfg)
 	}
 end
 
--- ================= MECÁNICAS DEL BALÓN TPS Y TOOL SHOOT =================
+-- ================= MECÁNICAS DEL BALÓN TPS Y CUALQUIER TOOL =================
 local isKickAnimPlaying = false
 local function playShootToolAnimation()
 	if isKickAnimPlaying then return end
@@ -415,26 +434,25 @@ local function playShootToolAnimation()
 	task.spawn(function()
 		local char = player.Character
 		if Tweening and char and char:FindFirstChild("Torso") then
-			local useRight = (not ToolManagment) or (ToolManagment.check() ~= "L")
-			local leg = useRight and "Right Leg" or "Left Leg"
-			local base = useRight and CFrame.new(0.5, -2, 0) or CFrame.new(-0.5, -2, 0)
-			local wind = useRight
+			local footSide = (ToolManagment and ToolManagment.check and ToolManagment.check() == "L") and "Left Leg" or "Right Leg"
+			local base = (footSide == "Right Leg") and CFrame.new(0.5, -2, 0) or CFrame.new(-0.5, -2, 0)
+			local wind = (footSide == "Right Leg")
 				and (CFrame.new(0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, -0.5, 0))
 				or (CFrame.new(-0.5, -1.5, 1) * CFrame.fromEulerAnglesXYZ(-0.785, 0.5, 0))
-			local follow = useRight
+			local follow = (footSide == "Right Leg")
 				and (CFrame.new(0.5, -1.5, -1) * CFrame.fromEulerAnglesXYZ(0.3490658503988659, 0, 0))
 				or (CFrame.new(-0.5, -1.5, -1) * CFrame.fromEulerAnglesXYZ(0.3490658503988659, 0, 0))
 
 			pcall(function()
-				Tweening.TweenWeld(leg, base, wind, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.08)
+				Tweening.TweenWeld(footSide, base, wind, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.08)
 			end)
 			task.wait(0.08)
 			pcall(function()
-				Tweening.TweenWeld(leg, wind, follow, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.05)
+				Tweening.TweenWeld(footSide, wind, follow, Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.05)
 			end)
 			task.wait(0.14)
 			pcall(function()
-				Tweening.TweenWeld(leg, follow, base, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0.1)
+				Tweening.TweenWeld(footSide, follow, base, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0.1)
 			end)
 			task.wait(0.1)
 			if ToolManagment and ToolManagment.ResetWelds then
@@ -456,17 +474,21 @@ local function claimBallOwner(ball)
 	end
 end
 
-local function pushBallForward(ball, root, speed, lift)
-	claimBallOwner(ball)
-	local look = root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then
-		flat = Vector3.new(0, 0, -1)
+local function getActiveLegName()
+	if ToolManagment and ToolManagment.check then
+		local ok, side = pcall(function() return ToolManagment.check() end)
+		if ok and side == "L" then
+			return "Left Leg"
+		end
 	end
-	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
+	return "Right Leg"
+end
+
+local function applyBallForceCompatible(ball, vel, legName)
+	claimBallOwner(ball)
 	if ToolManagment and ToolManagment.ApplyForce then
 		local ok = pcall(function()
-			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
+			ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, legName or getActiveLegName(), true)
 		end)
 		if not ok then
 			ball.AssemblyLinearVelocity = vel
@@ -474,6 +496,31 @@ local function pushBallForward(ball, root, speed, lift)
 	else
 		ball.AssemblyLinearVelocity = vel
 	end
+end
+
+local function pushBallForward(ball, root, speed, lift)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	local vel = (flat.Unit * speed) + Vector3.new(0, lift, 0)
+	applyBallForceCompatible(ball, vel, getActiveLegName())
+end
+
+-- Tapar / bloquear balón con la Reach en cualquier tool (Pase, Shoot, GK, Soco, SlideTackle, etc.)
+local function blockOrCoverBallWithReach(ball, root)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+
+	-- Si el balón viene hacia el jugador o está disputado, lo tapa / despeja hacia adelante y arriba
+	local blockSpeed = math.max(24, state.shotPower * 0.75)
+	local blockLift = math.max(10, state.passPower * 0.35)
+	local vel = (flat.Unit * blockSpeed) + Vector3.new(0, blockLift, 0)
+	applyBallForceCompatible(ball, vel, getActiveLegName())
 end
 
 local function triggerManualSombrero()
@@ -497,18 +544,8 @@ local function triggerManualSombrero()
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and (ball.Position - root.Position).Magnitude <= searchRadius then
 			playShootToolAnimation()
-			claimBallOwner(ball)
 			local vel = (flat.Unit * 10) + Vector3.new(0, upVel, 0)
-			if ToolManagment and ToolManagment.ApplyForce then
-				local ok = pcall(function()
-					ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, "Right Leg", true)
-				end)
-				if not ok then
-					ball.AssemblyLinearVelocity = vel
-				end
-			else
-				ball.AssemblyLinearVelocity = vel
-			end
+			applyBallForceCompatible(ball, vel, getActiveLegName())
 		end
 	end
 end
@@ -1090,21 +1127,22 @@ createToggleCard(
 	end
 )
 
--- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES =================
+-- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES Y TOOLS =================
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Habilita el disco redondo y plano en tus pies sin arrastrar el balón",
+	"Permite tapar/cubrir el TPS en tus pies y con todas las tools sin arrastrar",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
+		resolveGameModules()
 	end
 )
 
 createEditableCircleSlider100(
 	pHitbox,
 	"Reach / Hitbox",
-	"Tamaño del disco redondo y plano en tus pies (1 - 100, inicial: 7)",
+	"Tamaño del disco redondo y plano en tus pies y tools (1 - 100, inicial: 7)",
 	7,
 	function(val)
 		state.reachVal = val
@@ -1320,7 +1358,7 @@ Players.PlayerRemoving:Connect(function()
 	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 
--- ================= DETECCIÓN DE REACH REDONDA Y PLANA EN LOS PIES =================
+-- ================= DETECCIÓN DE REACH REDONDA Y PLANA EN LOS PIES Y TOOLS =================
 local function getFootPosition(char, root)
 	local rLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightFoot")
 	local lLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
@@ -1359,13 +1397,21 @@ local function isOpponentContestingBall(ballPos, myRoot)
 	return false
 end
 
--- ================= LOOP PRINCIPAL (SIN LAG Y SIN INTERFERIR CON TOOLS PASE/SHOOT) =================
+-- ================= LOOP PRINCIPAL (SIN LAG Y COMPATIBLE CON TODAS LAS TOOLS) =================
 local lastClearTick = 0
 local lastPassTick = 0
 local lastTimingTick = 0
+local lastReachCoverTick = 0
+local lastModuleCheck = 0
 local appliedSpeed, appliedJump, appliedFov = -1, -1, -1
 
 RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	if now - lastModuleCheck >= 1.5 then
+		lastModuleCheck = now
+		resolveGameModules()
+	end
+
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1406,13 +1452,25 @@ RunService.Heartbeat:Connect(function()
 		reachVisualizer.Parent = nil
 	end
 
-	if not (state.autoTimingON or state.autoClearON or state.autoPassON) then
+	if not (state.hitboxEnabled or state.autoTimingON or state.autoClearON or state.autoPassON) then
 		return
 	end
 
-	local now = os.clock()
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and isBallInsideFootReach(ball.Position, footPos) then
+			-- Reach activa para tapar / cubrir en cualquier tool (Pase, Shoot, GK, Soco, SlideTackle, etc.)
+			if state.hitboxEnabled and (now - lastReachCoverTick >= 0.16) then
+				local isUsingTool = false
+				if ToolManagment and ToolManagment.GetUsing then
+					local ok, using = pcall(function() return ToolManagment.GetUsing() end)
+					isUsingTool = ok and using == true
+				end
+				if isUsingTool or isOpponentContestingBall(ball.Position, root) then
+					lastReachCoverTick = now
+					blockOrCoverBallWithReach(ball, root)
+				end
+			end
+
 			if state.autoTimingON and (now - lastTimingTick >= 0.08) then
 				lastTimingTick = now
 				claimBallOwner(ball)
