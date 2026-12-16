@@ -1,5 +1,5 @@
 -- Helexia Hub V 0.0.2 | Hecho por Polot
--- Navidad Edition - Delta Touch
+-- Navidad Edition - Delta Touch (Fixed Progress Bar & Menu)
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -76,7 +76,7 @@ local function enableDrag(handle, frameToMove, onTap)
 	end)
 
 	handle.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseButton1 then
 			if holding then
 				holding = false
 				if not dragged and onTap then
@@ -114,8 +114,8 @@ screen.Parent = parentGui
 -- ==========================================
 local animBox = Instance.new("Frame")
 animBox.Name = "ChristmasAnim5s"
-animBox.Size = UDim2.new(0, 310, 0, 144)
-animBox.Position = UDim2.new(0.5, -155, 0.25, -72)
+animBox.Size = UDim2.new(0, 315, 0, 148)
+animBox.Position = UDim2.new(0.5, -157.5, 0.25, -74)
 animBox.BackgroundColor3 = Colors.Bg
 animBox.BackgroundTransparency = 0.05
 animBox.ClipsDescendants = true
@@ -209,16 +209,18 @@ t3.ZIndex = 14
 t3.Parent = animBox
 
 local progBack = Instance.new("Frame")
-progBack.Size = UDim2.new(0.84, 0, 0, 6)
-progBack.Position = UDim2.new(0.08, 0, 1, -16)
+progBack.Size = UDim2.new(0.84, 0, 0, 8)
+progBack.Position = UDim2.new(0.08, 0, 1, -18)
 progBack.BackgroundColor3 = Color3.fromRGB(36, 48, 70)
 progBack.BorderSizePixel = 0
+progBack.ClipsDescendants = true
 progBack.ZIndex = 14
 progBack.Parent = animBox
 round(progBack, 99)
 
 local progBar = Instance.new("Frame")
 progBar.Size = UDim2.new(0, 0, 1, 0)
+progBar.Position = UDim2.new(0, 0, 0, 0)
 progBar.BackgroundColor3 = Colors.Red
 progBar.BorderSizePixel = 0
 progBar.ZIndex = 15
@@ -807,6 +809,7 @@ for _, s in ipairs(sections) do
 	ic.Size = UDim2.new(0, 22, 1, 0)
 	ic.Position = UDim2.new(0, 5, 0, 0)
 	ic.ZIndex = 29
+	btn.Parent = navScroll
 	ic.Parent = btn
 
 	local nm = Instance.new("TextLabel")
@@ -874,11 +877,17 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
--- Animación de 5 segundos exactos -> luego muestra el botón flotante
+-- Llenado progresivo exacto de 5 segundos -> luego aparece el botón flotante
 task.spawn(function()
-	local tw = TweenService:Create(progBar, TweenInfo.new(5, Enum.EasingStyle.Linear), {Size = UDim2.new(1, 0, 1, 0)})
-	tw:Play()
-	task.wait(5)
+	local duration = 5
+	local t0 = os.clock()
+	while os.clock() - t0 < duration do
+		local alpha = math.clamp((os.clock() - t0) / duration, 0, 1)
+		progBar.Size = UDim2.new(alpha, 0, 1, 0)
+		RunService.RenderStepped:Wait()
+	end
+	progBar.Size = UDim2.new(1, 0, 1, 0)
+	task.wait(0.15)
 	animBox:Destroy()
 	floatBtn.Visible = true
 end)
