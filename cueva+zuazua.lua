@@ -10,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
+local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
 local startTime = os.clock()
 
@@ -539,32 +540,149 @@ local function triggerManualSombrero()
 	end
 end
 
--- ================= ALCANCE FÍSICO DE EXTREMIDADES PARA TOOLS (SHOOT, PASE, GK, CABESITA, TACKLE) =================
-local originalLimbSizes = {}
-local function applyReachToCharacterLimbs(char, enabled, reachRadius)
-	if not char then return end
-	local limbNames = { "Right Leg", "Left Leg", "Right Arm", "Left Arm", "Head" }
-	local targetSizeScalar = math.clamp(1 + (reachRadius * 0.14), 1.1, 8.5)
+-- ================= REACH / HITBOX AL TPS CUANDO USAS TOOLS =================
+local function getFootPosition(char, root)
+	local rLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightFoot")
+	local lLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
+	if rLeg and lLeg then
+		local avg = (rLeg.Position + lLeg.Position) * 0.5
+		return Vector3.new(avg.X, avg.Y - 0.85, avg.Z)
+	end
+	return root.Position - Vector3.new(0, 2.7, 0)
+end
 
-	for _, name in ipairs(limbNames) do
-		local part = char:FindFirstChild(name)
-		if part and part:IsA("BasePart") then
-			if not originalLimbSizes[part] then
-				originalLimbSizes[part] = part.Size
+local function getReachFlatHeight()
+	return math.clamp(state.reachVal * 0.25, 0.8, 6)
+end
+
+local function isBallInsideReach(ballPos, char, root)
+	if not state.hitboxEnabled then
+		return (ballPos - root.Position).Magnitude <= 5
+	end
+	local footPos = getFootPosition(char, root)
+	local radius = state.reachVal
+	local dx = ballPos.X - footPos.X
+	local dz = ballPos.Z - footPos.Z
+	local horizDistSq = (dx * dx) + (dz * dz)
+	local vertDist = math.abs(ballPos.Y - root.Position.Y)
+	local maxVert = math.max(getReachFlatHeight() * 1.4, 5.5)
+	return horizDistSq <= (radius * radius) and vertDist <= maxVert
+end
+
+local lastToolReachAction = 0
+local function applyReachActionToBallsInRange(actionType)
+	if not state.hitboxEnabled then return end
+	local now = os.clock()
+	if now - lastToolReachAction < 0.08 then return end
+
+	resolveGameModules()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not root then return end
+
+	local tool = getEquippedTool()
+	local toolName = tool and tool.Name:lower() or ""
+
+	for ball in pairs(tpsBalls) do
+		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
+			lastToolReachAction = now
+			claimBallOwner(ball)
+
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.01 then
+				flat = Vector3.new(0, 0, -1)
 			end
-			if enabled then
-				local base = originalLimbSizes[part]
-				part.Size = Vector3.new(
-					math.max(base.X, targetSizeScalar * 0.75),
-					math.max(base.Y, targetSizeScalar * 0.65),
-					math.max(base.Z, targetSizeScalar * 0.75)
-				)
-			else
-				part.Size = originalLimbSizes[part]
+			flat = flat.Unit
+
+			if actionType == "jump_header" then
+				local headerVel = (flat * math.max(24, state.shotPower * 0.65)) + Vector3.new(0, math.max(18, state.jumpVal * 0.45), 0)
+				if ToolManagment and ToolManagment.ApplyForce then
+					pcall(function()
+						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), headerVel, "Head", true)
+					end)
+				end
+			elseif actionType == "release" then
+				local isPass = toolName:find("pass") or toolName:find("pase")
+				local spd = isPass and math.max(16, state.passPower * 0.65) or math.max(40, state.shotPower * 1.25)
+				local lift = isPass and math.max(3, state.passPower * 0.08) or math.max(8, state.shotPower * 0.22)
+				local vel = (flat * spd) + Vector3.new(0, lift, 0)
+				if ToolManagment and ToolManagment.ApplyForce then
+					pcall(function()
+						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, getActiveLegName(), true)
+					end)
+				end
+			elseif actionType == "tackle_or_press" then
+				local tackleVel = (flat * math.max(28, state.passPower * 0.8)) + Vector3.new(0, 6, 0)
+				if ToolManagment and ToolManagment.ApplyForce then
+					pcall(function()
+						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), tackleVel, getActiveLegName(), true)
+					end)
+				end
 			end
 		end
 	end
 end
+
+-- Conexiones limpias a inputs de tools (Shoot, Pase, GK, Cabesita/Salto, Tackle)
+mouse.Button1Down:Connect(function()
+	if not state.hitboxEnabled then return end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not root then return end
+	for ball in pairs(tpsBalls) do
+		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
+			claimBallOwner(ball)
+		end
+	end
+	if workspace:FindFirstChild("Configuration") and workspace.Configuration:FindFirstChild("SlideTackle") then
+		if workspace.Configuration.SlideTackle.Value then
+			applyReachActionToBallsInRange("tackle_or_press")
+		end
+	end
+end)
+
+mouse.Button1Up:Connect(function()
+	if not state.hitboxEnabled then return end
+	applyReachActionToBallsInRange("release")
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp or not state.hitboxEnabled then return end
+	if input.KeyCode == Enum.KeyCode.ButtonR2 then
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if char and root then
+			for ball in pairs(tpsBalls) do
+				if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
+					claimBallOwner(ball)
+				end
+			end
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if not state.hitboxEnabled then return end
+	if input.KeyCode == Enum.KeyCode.ButtonR2 then
+		applyReachActionToBallsInRange("release")
+	end
+end)
+
+local function hookCharacterJump(char)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Jumping:Connect(function()
+			if state.hitboxEnabled then
+				applyReachActionToBallsInRange("jump_header")
+			end
+		end)
+	end
+end
+if player.Character then
+	hookCharacterJump(player.Character)
+end
+player.CharacterAdded:Connect(hookCharacterJump)
 
 local timingFloat = createToggleFloatingButton({
 	name = "FloatingAutoTiming",
@@ -1143,27 +1261,25 @@ createToggleCard(
 	end
 )
 
--- ================= PESTAÑA 3: HITBOX / REACH PARA TOOLS Y TAPAR =================
+-- ================= PESTAÑA 3: HITBOX / REACH EN LOS PIES Y TOOLS =================
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Amplía el alcance de tus extremidades para Shoot, Pase, GK, Cabesita y Tackle",
+	"Activa la reach al TPS para patear, dar pase, cabecear, GK y tackle con tus tools",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
 		resolveGameModules()
-		applyReachToCharacterLimbs(player.Character, state.hitboxEnabled, state.reachVal)
 	end
 )
 
 createEditableCircleSlider100(
 	pHitbox,
 	"Reach / Hitbox",
-	"Tamaño de alcance en pies/tools (1 - 100, inicial: 7)",
+	"Tamaño del disco redondo y plano en tus pies y tools (1 - 100, inicial: 7)",
 	7,
 	function(val)
 		state.reachVal = val
-		applyReachToCharacterLimbs(player.Character, state.hitboxEnabled, state.reachVal)
 	end
 )
 
@@ -1376,59 +1492,12 @@ Players.PlayerRemoving:Connect(function()
 	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 
-player.CharacterAdded:Connect(function(newChar)
-	table.clear(originalLimbSizes)
-	task.wait(0.2)
-	resolveGameModules()
-	applyReachToCharacterLimbs(newChar, state.hitboxEnabled, state.reachVal)
-end)
-
--- ================= DETECCIÓN DE REACH REDONDA Y PLANA EN LOS PIES =================
-local function getFootPosition(char, root)
-	local rLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightFoot")
-	local lLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
-	if rLeg and lLeg then
-		local avg = (rLeg.Position + lLeg.Position) * 0.5
-		return Vector3.new(avg.X, avg.Y - 0.85, avg.Z)
-	end
-	return root.Position - Vector3.new(0, 2.7, 0)
-end
-
-local function getReachFlatHeight()
-	return math.clamp(state.reachVal * 0.25, 0.8, 6)
-end
-
-local function isBallInsideFootReach(ballPos, footPos)
-	local radius = state.hitboxEnabled and state.reachVal or 3.5
-	local halfH = state.hitboxEnabled and (getReachFlatHeight() * 0.5) or 1.8
-	local dx = ballPos.X - footPos.X
-	local dz = ballPos.Z - footPos.Z
-	local horizDistSq = (dx * dx) + (dz * dz)
-	local vertDist = math.abs(ballPos.Y - footPos.Y)
-	return horizDistSq <= (radius * radius) and vertDist <= math.max(halfH, 1.4)
-end
-
-local function isOpponentContestingBall(ballPos, myRoot)
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player and other.Character then
-			local oRoot = other.Character:FindFirstChild("HumanoidRootPart")
-			if oRoot and (oRoot.Position - ballPos).Magnitude <= 14 then
-				if (oRoot.Position - myRoot.Position).Magnitude <= 18 then
-					return true
-				end
-			end
-		end
-	end
-	return false
-end
-
--- ================= LOOP PRINCIPAL (NO INTERFIERE CON SHOOT, PASE, GK, CABESITA NI TACKLE) =================
+-- ================= LOOP PRINCIPAL (SIN LAG Y CON REACH ACTIVA PARA TOOLS) =================
 local lastClearTick = 0
 local lastPassTick = 0
 local lastTimingTick = 0
+local lastReachClaimTick = 0
 local lastModuleCheck = 0
-local lastLimbSync = false
-local lastLimbReach = -1
 local appliedSpeed, appliedJump, appliedFov = -1, -1, -1
 
 RunService.Heartbeat:Connect(function()
@@ -1441,12 +1510,6 @@ RunService.Heartbeat:Connect(function()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-	if char and (state.hitboxEnabled ~= lastLimbSync or state.reachVal ~= lastLimbReach) then
-		lastLimbSync = state.hitboxEnabled
-		lastLimbReach = state.reachVal
-		applyReachToCharacterLimbs(char, state.hitboxEnabled, state.reachVal)
-	end
 
 	if hum then
 		if state.speedVal ~= appliedSpeed then
@@ -1484,13 +1547,18 @@ RunService.Heartbeat:Connect(function()
 		reachVisualizer.Parent = nil
 	end
 
-	-- Solo actuar sobre el balón cuando Auto Timing, Auto Despeje o Auto Pase estén encendidos
-	if not (state.autoTimingON or state.autoClearON or state.autoPassON) then
+	if not (state.hitboxEnabled or state.autoTimingON or state.autoClearON or state.autoPassON) then
 		return
 	end
 
 	for ball in pairs(tpsBalls) do
-		if ball and ball.Parent and isBallInsideFootReach(ball.Position, footPos) then
+		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
+			-- Mantiene propiedad disponible del balón dentro de la reach para que tus tools peguen sin fallar
+			if state.hitboxEnabled and (now - lastReachClaimTick >= 0.14) then
+				lastReachClaimTick = now
+				claimBallOwner(ball)
+			end
+
 			if state.autoTimingON and (now - lastTimingTick >= 0.08) then
 				lastTimingTick = now
 				claimBallOwner(ball)
