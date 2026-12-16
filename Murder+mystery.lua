@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -526,9 +527,9 @@ local espPlayers = false
 local espDroppedGun = false
 local autoTpOnSheriffDeath = false
 
-local murderThrowOnSight = false
+local murderAutoThrowAny = false
 local murderSilentChase = false
-local sheriffShootOnSight = false
+local sheriffAutoShootAny = false
 local sheriffAutoEquip = false
 
 local walkSpeedVal = 16
@@ -671,21 +672,8 @@ local function tpToPart(part)
 	end
 end
 
-local function canSeeTarget(origin, target, myChar)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local ignore = {}
-	if myChar then table.insert(ignore, myChar) end
-	params.FilterDescendantsInstances = ignore
-
-	local hit = Workspace:Raycast(origin, target - origin, params)
-	if not hit then
-		return true
-	end
-	return hit.Instance:IsDescendantOf(Players)
-end
-
-local function aimAndUseTool(roleKind, targetHrp)
+-- Apunta y dispara/lanza en cualquier lugar (atravesando paredes) al objetivo elegido
+local function aimAndAttackAnywhere(roleKind, targetHrp)
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -699,21 +687,36 @@ local function aimAndUseTool(roleKind, targetHrp)
 		hum:EquipTool(tool)
 	end
 
-	local flatLook = Vector3.new(targetHrp.Position.X, hrp.Position.Y, targetHrp.Position.Z)
+	local aimPos = targetHrp.Position + Vector3.new(0, 0.8, 0)
+	local flatLook = Vector3.new(aimPos.X, hrp.Position.Y, aimPos.Z)
 	hrp.CFrame = CFrame.lookAt(hrp.Position, flatLook)
 
 	local cam = Workspace.CurrentCamera
 	if cam then
-		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetHrp.Position)
+		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aimPos)
 	end
 
 	pcall(function()
 		tool:Activate()
 	end)
+
+	-- Intento auxiliar con clic virtual si la herramienta requiere input de pantalla/ratón
+	if VirtualInputManager and cam then
+		local centerX = cam.ViewportSize.X * 0.5
+		local centerY = cam.ViewportSize.Y * 0.5
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+			task.delay(0.04, function()
+				pcall(function()
+					VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+				end)
+			end)
+		end)
+	end
 end
 
 -- ==========================================
--- 6. PESTAÑAS DEL MENÚ (SIN PESTAÑA MAPA)
+-- 6. PESTAÑAS DEL MENÚ
 -- ==========================================
 local inicioPage = makeTab("Inicio", "🏠", PALETTE.Gold)
 local murderPage = makeTab("Murder", "🔪", PALETTE.Red)
@@ -820,10 +823,10 @@ local pingLbl = makeStat("PING")
 local playersLbl = makeStat("JUGADORES")
 
 -- Pestaña: Murder
-makeSection(murderPage, "Ventajas Murder", "Lanzar cuchillo al Sheriff, seguimiento y ESP")
+makeSection(murderPage, "Ventajas Murder", "Lanzar cuchillo al Sheriff en cualquier lugar")
 
-makeToggle(murderPage, "Lanzar Cuchillo si ves al Sheriff", false, function(on)
-	murderThrowOnSight = on
+makeToggle(murderPage, "Lanzar Cuchillo al Sheriff (Cualquier Lugar)", false, function(on)
+	murderAutoThrowAny = on
 end)
 
 makeToggle(murderPage, "Seguir al Sheriff Automáticamente", false, function(on)
@@ -847,10 +850,10 @@ makeAction(murderPage, "Teletransportarse al Sheriff", "TP Sheriff", PALETTE.Red
 end)
 
 -- Pestaña: Sheriff
-makeSection(sheriffPage, "Ventajas Sheriff", "Disparo al Murderer y Auto TP al arma caída")
+makeSection(sheriffPage, "Ventajas Sheriff", "Disparo al Murderer en cualquier lugar y Auto TP arma")
 
-makeToggle(sheriffPage, "Disparar si ves al Murderer", false, function(on)
-	sheriffShootOnSight = on
+makeToggle(sheriffPage, "Disparar al Murderer (Cualquier Lugar)", false, function(on)
+	sheriffAutoShootAny = on
 end)
 
 makeToggle(sheriffPage, "Auto Equipar Arma del Sheriff", false, function(on)
@@ -1036,21 +1039,21 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Ventaja Sheriff: disparar al Murderer si lo ve
-	if sheriffShootOnSight and myChar and myHrp and (now - lastAttackTime) >= 0.45 then
+	-- Ventaja Sheriff: disparar al Murderer en cualquier lugar
+	if sheriffAutoShootAny and myChar and myHrp and (now - lastAttackTime) >= 0.35 then
 		local _, murderHrp = getAliveTarget("Murderer")
-		if murderHrp and canSeeTarget(myHrp.Position + Vector3.new(0, 1.5, 0), murderHrp.Position + Vector3.new(0, 1.2, 0), myChar) then
+		if murderHrp then
 			lastAttackTime = now
-			aimAndUseTool("sheriff", murderHrp)
+			aimAndAttackAnywhere("sheriff", murderHrp)
 		end
 	end
 
-	-- Ventaja Murder: lanzar cuchillo al Sheriff si lo ve
-	if murderThrowOnSight and myChar and myHrp and (now - lastAttackTime) >= 0.55 then
+	-- Ventaja Murder: lanzar cuchillo al Sheriff en cualquier lugar
+	if murderAutoThrowAny and myChar and myHrp and (now - lastAttackTime) >= 0.4 then
 		local _, sheriffHrp = getAliveTarget("Sheriff")
-		if sheriffHrp and canSeeTarget(myHrp.Position + Vector3.new(0, 1.5, 0), sheriffHrp.Position + Vector3.new(0, 1.2, 0), myChar) then
+		if sheriffHrp then
 			lastAttackTime = now
-			aimAndUseTool("murder", sheriffHrp)
+			aimAndAttackAnywhere("murder", sheriffHrp)
 		end
 	end
 
