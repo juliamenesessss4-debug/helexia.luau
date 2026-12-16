@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -21,16 +22,15 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
--- Paleta navideña oscura estilo referencia
 local COLORS = {
 	BgMain = Color3.fromRGB(22, 26, 36),
 	BgSidebar = Color3.fromRGB(18, 21, 30),
 	BgCard = Color3.fromRGB(30, 36, 50),
-	BgHover = Color3.fromRGB(40, 48, 68),
 	Border = Color3.fromRGB(65, 78, 105),
 	AccentRed = Color3.fromRGB(210, 52, 62),
 	AccentGreen = Color3.fromRGB(46, 168, 98),
 	AccentGold = Color3.fromRGB(245, 196, 66),
+	AccentBlue = Color3.fromRGB(65, 145, 255),
 	TextMain = Color3.fromRGB(242, 245, 252),
 	TextMuted = Color3.fromRGB(155, 165, 188),
 }
@@ -53,12 +53,11 @@ end
 
 -- ==========================================
 -- 1. ANIMACIÓN DE INICIO (5 SEGUNDOS)
--- Compacta, decorada de navidad, sin tapar toda la pantalla
 -- ==========================================
 local IntroFrame = Instance.new("Frame")
 IntroFrame.Name = "ChristmasIntro"
 IntroFrame.Size = UDim2.new(0, 310, 0, 175)
-IntroFrame.Position = UDim2.new(0.5, -155, 0.22, 0) -- Parte superior-central, no tapa toda la pantalla
+IntroFrame.Position = UDim2.new(0.5, -155, 0.2, 0)
 IntroFrame.BackgroundColor3 = COLORS.BgMain
 IntroFrame.ClipsDescendants = true
 IntroFrame.Parent = ScreenGui
@@ -74,7 +73,6 @@ IntroGradient.Color = ColorSequence.new({
 IntroGradient.Rotation = 35
 IntroGradient.Parent = IntroFrame
 
--- Guirnalda superior navideña
 local GarlandBar = Instance.new("Frame")
 GarlandBar.Size = UDim2.new(1, 0, 0, 6)
 GarlandBar.BackgroundColor3 = COLORS.AccentRed
@@ -91,7 +89,6 @@ GarlandGrad.Color = ColorSequence.new({
 })
 GarlandGrad.Parent = GarlandBar
 
--- Copos de nieve animados dentro del intro
 local snowRunning = true
 task.spawn(function()
 	while snowRunning and IntroFrame.Parent do
@@ -110,7 +107,10 @@ task.spawn(function()
 		local tween = TweenService:Create(
 			flake,
 			TweenInfo.new(fallTime, Enum.EasingStyle.Linear),
-			{ Position = UDim2.new(flake.Position.X.Scale + (math.random(-8, 8) / 100), 0, 1.05, 0), Rotation = math.random(-180, 180) }
+			{
+				Position = UDim2.new(flake.Position.X.Scale + (math.random(-8, 8) / 100), 0, 1.05, 0),
+				Rotation = math.random(-180, 180),
+			}
 		)
 		tween:Play()
 		tween.Completed:Connect(function()
@@ -150,7 +150,6 @@ AuthorLabel.TextColor3 = Color3.fromRGB(160, 240, 195)
 AuthorLabel.Text = "Hecho por Polot"
 AuthorLabel.Parent = IntroFrame
 
--- Barra de progreso de 5 segundos
 local ProgressBg = Instance.new("Frame")
 ProgressBg.Size = UDim2.new(0.84, 0, 0, 8)
 ProgressBg.Position = UDim2.new(0.08, 0, 0, 132)
@@ -173,11 +172,11 @@ ProgressGrad.Color = ColorSequence.new({
 ProgressGrad.Parent = ProgressFill
 
 -- ==========================================
--- 2. BOTÓN FLOTANTE ARRASTRABLE ("HH" / "Helexia")
+-- 2. BOTÓN FLOTANTE ("HH" / "Helexia")
 -- ==========================================
 local FloatingBtn = Instance.new("TextButton")
 FloatingBtn.Name = "HelexiaFloatingButton"
-FloatingBtn.Size = UDim2.new(0, 74, 0, 54)
+FloatingBtn.Size = UDim2.new(0, 76, 0, 56)
 FloatingBtn.Position = UDim2.new(0.04, 0, 0.55, 0)
 FloatingBtn.BackgroundColor3 = COLORS.BgCard
 FloatingBtn.Text = ""
@@ -208,12 +207,12 @@ SubHHLabel.Text = "Helexia"
 SubHHLabel.Parent = FloatingBtn
 
 -- ==========================================
--- 3. MENÚ PRINCIPAL (ESTILO REFERENCIA)
+-- 3. MENÚ PRINCIPAL
 -- ==========================================
 local MainMenu = Instance.new("Frame")
 MainMenu.Name = "MainMenu"
-MainMenu.Size = UDim2.new(0, 560, 0, 330)
-MainMenu.Position = UDim2.new(0.5, -280, 0.5, -165)
+MainMenu.Size = UDim2.new(0, 570, 0, 340)
+MainMenu.Position = UDim2.new(0.5, -285, 0.5, -170)
 MainMenu.BackgroundColor3 = COLORS.BgMain
 MainMenu.Visible = false
 MainMenu.ClipsDescendants = true
@@ -221,7 +220,6 @@ MainMenu.Parent = ScreenGui
 addCorner(MainMenu, 12)
 addStroke(MainMenu, COLORS.Border, 1.5)
 
--- Limitar tamaño en pantallas pequeñas (móvil/Delta)
 local UIScale = Instance.new("UIScale")
 local vp = Workspace.CurrentCamera.ViewportSize
 if vp.X < 620 or vp.Y < 400 then
@@ -229,7 +227,6 @@ if vp.X < 620 or vp.Y < 400 then
 end
 UIScale.Parent = MainMenu
 
--- Barra superior
 local TopBar = Instance.new("Frame")
 TopBar.Size = UDim2.new(1, 0, 0, 38)
 TopBar.BackgroundColor3 = COLORS.BgSidebar
@@ -244,7 +241,7 @@ StatusDot.Parent = TopBar
 addCorner(StatusDot, 99)
 
 local TopTitle = Instance.new("TextLabel")
-TopTitle.Size = UDim2.new(0, 260, 1, 0)
+TopTitle.Size = UDim2.new(0, 300, 1, 0)
 TopTitle.Position = UDim2.new(0, 30, 0, 0)
 TopTitle.BackgroundTransparency = 1
 TopTitle.Font = Enum.Font.GothamBold
@@ -276,9 +273,8 @@ CloseBtn.Text = "✕"
 CloseBtn.Parent = TopBar
 addCorner(CloseBtn, 6)
 
--- Barra lateral izquierda
 local Sidebar = Instance.new("Frame")
-Sidebar.Size = UDim2.new(0, 155, 1, -38)
+Sidebar.Size = UDim2.new(0, 160, 1, -38)
 Sidebar.Position = UDim2.new(0, 0, 0, 38)
 Sidebar.BackgroundColor3 = COLORS.BgSidebar
 Sidebar.BorderSizePixel = 0
@@ -299,17 +295,25 @@ SearchBox.Parent = Sidebar
 addCorner(SearchBox, 7)
 addStroke(SearchBox, COLORS.Border, 1)
 
+-- Contenedor con scroll para pestañas (subir/bajar pestañas)
 local TabsContainer = Instance.new("ScrollingFrame")
-TabsContainer.Size = UDim2.new(1, -12, 1, -72)
+TabsContainer.Size = UDim2.new(1, -10, 1, -72)
 TabsContainer.Position = UDim2.new(0, 6, 0, 42)
 TabsContainer.BackgroundTransparency = 1
-TabsContainer.ScrollBarThickness = 2
+TabsContainer.ScrollBarThickness = 4
+TabsContainer.ScrollBarImageColor3 = COLORS.AccentGold
+TabsContainer.ElasticBehavior = Enum.ElasticBehavior.Always
+TabsContainer.ScrollingDirection = Enum.ScrollingDirection.Y
 TabsContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
 TabsContainer.Parent = Sidebar
 
 local TabsLayout = Instance.new("UIListLayout")
 TabsLayout.Padding = UDim.new(0, 6)
 TabsLayout.Parent = TabsContainer
+
+TabsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	TabsContainer.CanvasSize = UDim2.new(0, 0, 0, TabsLayout.AbsoluteContentSize.Y + 14)
+end)
 
 local FooterLabel = Instance.new("TextLabel")
 FooterLabel.Size = UDim2.new(1, -12, 0, 24)
@@ -322,25 +326,25 @@ FooterLabel.TextColor3 = COLORS.TextMuted
 FooterLabel.Text = "V 0.0.2 • Hecho por Polot"
 FooterLabel.Parent = Sidebar
 
--- Área de contenido derecha
 local ContentArea = Instance.new("Frame")
-ContentArea.Size = UDim2.new(1, -165, 1, -46)
-ContentArea.Position = UDim2.new(0, 160, 0, 42)
+ContentArea.Size = UDim2.new(1, -170, 1, -46)
+ContentArea.Position = UDim2.new(0, 165, 0, 42)
 ContentArea.BackgroundColor3 = COLORS.BgMain
 ContentArea.BorderSizePixel = 0
 ContentArea.Parent = MainMenu
 
 -- ==========================================
--- SISTEMA DE PESTAÑAS Y CONTROLES
+-- SISTEMA DE PESTAÑAS Y CONTROLES CON SCROLL
 -- ==========================================
 local pages = {}
 local tabButtons = {}
-local activeTabName = nil
 
 local function selectTab(tabName)
-	activeTabName = tabName
 	for name, page in pairs(pages) do
 		page.Visible = (name == tabName)
+		if name == tabName then
+			page.CanvasPosition = Vector2.new(0, 0)
+		end
 	end
 	for name, info in pairs(tabButtons) do
 		local isSelected = (name == tabName)
@@ -353,7 +357,7 @@ end
 
 local function createTab(tabName, iconText)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.Size = UDim2.new(1, -6, 0, 34)
 	btn.BackgroundTransparency = 1
 	btn.Text = ""
 	btn.AutoButtonColor = false
@@ -389,21 +393,30 @@ local function createTab(tabName, iconText)
 	dot.Parent = btn
 	addCorner(dot, 99)
 
+	-- Contenedor con scroll para opciones de cada pestaña (subir/bajar opciones)
 	local page = Instance.new("ScrollingFrame")
 	page.Name = tabName .. "_Page"
 	page.Size = UDim2.new(1, 0, 1, 0)
 	page.BackgroundTransparency = 1
-	page.ScrollBarThickness = 3
+	page.ScrollBarThickness = 5
+	page.ScrollBarImageColor3 = COLORS.AccentGold
+	page.ElasticBehavior = Enum.ElasticBehavior.Always
+	page.ScrollingDirection = Enum.ScrollingDirection.Y
 	page.Visible = false
 	page.CanvasSize = UDim2.new(0, 0, 0, 0)
 	page.Parent = ContentArea
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 10)
+	pad.Parent = page
 
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 8)
 	layout.Parent = page
 
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 12)
+		page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 24)
 	end)
 
 	btn.MouseButton1Click:Connect(function()
@@ -412,14 +425,13 @@ local function createTab(tabName, iconText)
 
 	pages[tabName] = page
 	tabButtons[tabName] = { Button = btn, Label = lbl, Dot = dot }
-	TabsContainer.CanvasSize = UDim2.new(0, 0, 0, TabsLayout.AbsoluteContentSize.Y + 8)
 
 	return page
 end
 
 local function createHeader(page, titleText, subtitleText)
 	local header = Instance.new("Frame")
-	header.Size = UDim2.new(1, -6, 0, 44)
+	header.Size = UDim2.new(1, 0, 0, 44)
 	header.BackgroundTransparency = 1
 	header.Parent = page
 
@@ -448,7 +460,7 @@ end
 local function createToggle(page, labelText, defaultState, callback)
 	local row = Instance.new("Frame")
 	row.Name = labelText
-	row.Size = UDim2.new(1, -6, 0, 38)
+	row.Size = UDim2.new(1, 0, 0, 38)
 	row.BackgroundColor3 = COLORS.BgCard
 	row.Parent = page
 	addCorner(row, 8)
@@ -499,10 +511,10 @@ local function createToggle(page, labelText, defaultState, callback)
 	return row
 end
 
-local function createButton(page, labelText, btnText, callback)
+local function createButton(page, labelText, btnText, btnColor, callback)
 	local row = Instance.new("Frame")
 	row.Name = labelText
-	row.Size = UDim2.new(1, -6, 0, 38)
+	row.Size = UDim2.new(1, 0, 0, 38)
 	row.BackgroundColor3 = COLORS.BgCard
 	row.Parent = page
 	addCorner(row, 8)
@@ -522,7 +534,7 @@ local function createButton(page, labelText, btnText, callback)
 	local action = Instance.new("TextButton")
 	action.Size = UDim2.new(0, 115, 0, 26)
 	action.Position = UDim2.new(1, -125, 0.5, -13)
-	action.BackgroundColor3 = COLORS.AccentRed
+	action.BackgroundColor3 = btnColor or COLORS.AccentRed
 	action.Font = Enum.Font.GothamBold
 	action.TextSize = 11.5
 	action.TextColor3 = COLORS.TextMain
@@ -544,31 +556,64 @@ end
 -- ==========================================
 local espRolesEnabled = false
 local espGunEnabled = false
+local autoTpGunEnabled = false
+
+local sheriffAutoShootEnabled = false
+local murderAutoKnifeEnabled = false
+local roleAlertEnabled = false
+local simulatedRole = "Auto" -- "Auto", "Sheriff", "Murderer"
+
 local desiredWalkSpeed = 16
 local desiredJumpPower = 50
 local speedLoopEnabled = false
 local noclipEnabled = false
+local infJumpEnabled = false
 
-local function getPlayerRole(plr)
-	local backpack = plr:FindFirstChildOfClass("Backpack")
-	local char = plr.Character
+local lastKnownRole = nil
+local lastShotTime = 0
+local lastThrowTime = 0
 
-	local function hasRoleTool(container)
-		if not container then return nil end
-		for _, item in ipairs(container:GetChildren()) do
-			if item:IsA("Tool") then
-				local n = string.lower(item.Name)
-				if n == "knife" or string.find(n, "murder") then
-					return "Murderer"
-				elseif n == "gun" or n == "revolver" or string.find(n, "sheriff") then
-					return "Sheriff"
-				end
+local function hasToolInContainer(container, mode)
+	if not container then return nil end
+	for _, item in ipairs(container:GetChildren()) do
+		if item:IsA("Tool") then
+			local n = string.lower(item.Name)
+			if mode == "murder" and (n == "knife" or string.find(n, "murder")) then
+				return item
+			elseif mode == "sheriff" and (n == "gun" or n == "revolver" or string.find(n, "sheriff")) then
+				return item
 			end
 		end
-		return nil
 	end
+	return nil
+end
 
-	return hasRoleTool(char) or hasRoleTool(backpack) or "Innocent"
+local function getPlayerRole(plr)
+	if plr == LocalPlayer and simulatedRole ~= "Auto" then
+		return simulatedRole
+	end
+	local char = plr.Character
+	local backpack = plr:FindFirstChildOfClass("Backpack")
+	if hasToolInContainer(char, "murder") or hasToolInContainer(backpack, "murder") then
+		return "Murderer"
+	elseif hasToolInContainer(char, "sheriff") or hasToolInContainer(backpack, "sheriff") then
+		return "Sheriff"
+	end
+	return "Innocent"
+end
+
+local function findRolePlayer(targetRole)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and getPlayerRole(plr) == targetRole then
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hrp and hum and hum.Health > 0 then
+				return plr, hrp
+			end
+		end
+	end
+	return nil, nil
 end
 
 local function clearRoleVisuals(char)
@@ -589,7 +634,7 @@ local function applyRoleVisuals(plr)
 	if not head then return end
 
 	local role = getPlayerRole(plr)
-	local color = Color3.fromRGB(70, 210, 110) -- Innocent
+	local color = Color3.fromRGB(70, 210, 110)
 	if role == "Murderer" then
 		color = Color3.fromRGB(235, 55, 65)
 	elseif role == "Sheriff" then
@@ -611,7 +656,7 @@ local function applyRoleVisuals(plr)
 	if not tag then
 		tag = Instance.new("BillboardGui")
 		tag.Name = "HelexiaRoleTag"
-		tag.Size = UDim2.new(0, 120, 0, 26)
+		tag.Size = UDim2.new(0, 130, 0, 26)
 		tag.StudsOffset = Vector3.new(0, 2.4, 0)
 		tag.AlwaysOnTop = true
 		tag.Parent = head
@@ -632,15 +677,13 @@ local function applyRoleVisuals(plr)
 	end
 end
 
+-- Detecta arma caída cuando el Sheriff muere o suelta el arma
 local function findDroppedGun()
 	for _, obj in ipairs(Workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and string.lower(obj.Name) == "gunrop" or (obj:IsA("Tool") and string.lower(obj.Name) == "gun" and not obj:IsDescendantOf(Players)) then
-			return obj:IsA("Tool") and (obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")) or obj
-		end
-	end
-	for _, obj in ipairs(Workspace:GetChildren()) do
 		if obj:IsA("BasePart") and string.lower(obj.Name) == "gunrop" then
 			return obj
+		elseif obj:IsA("Tool") and string.lower(obj.Name) == "gun" and not obj:IsDescendantOf(Players) then
+			return obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
 		end
 	end
 	return nil
@@ -650,24 +693,69 @@ local function teleportToPart(part)
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if hrp and part then
-		hrp.CFrame = part.CFrame + Vector3.new(0, 3, 0)
+		hrp.CFrame = part.CFrame + Vector3.new(0, 2.5, 0)
 	end
+end
+
+local function hasLineOfSight(originPos, targetPos, ignoreChar)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local filter = {}
+	if ignoreChar then table.insert(filter, ignoreChar) end
+	local gunEsp = Workspace:FindFirstChild("HelexiaGunESP")
+	if gunEsp then table.insert(filter, gunEsp) end
+	params.FilterDescendantsInstances = filter
+
+	local dir = targetPos - originPos
+	local result = Workspace:Raycast(originPos, dir, params)
+	if not result then
+		return true
+	end
+	return result.Instance:IsDescendantOf(Players)
+end
+
+local function aimAndTriggerTool(toolMode, targetHrp)
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (char and hrp and hum and targetHrp) then return end
+
+	local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+	local tool = hasToolInContainer(char, toolMode) or hasToolInContainer(backpack, toolMode)
+	if not tool then return end
+
+	if tool.Parent ~= char then
+		hum:EquipTool(tool)
+	end
+
+	local flatTarget = Vector3.new(targetHrp.Position.X, hrp.Position.Y, targetHrp.Position.Z)
+	hrp.CFrame = CFrame.lookAt(hrp.Position, flatTarget)
+
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetHrp.Position)
+	end
+
+	pcall(function()
+		tool:Activate()
+	end)
 end
 
 -- ==========================================
 -- PESTAÑAS DEL MENÚ
 -- ==========================================
 local inicioPage = createTab("Inicio", "🏠")
+local ventajasPage = createTab("Ventajas", "⚡")
 local mm2Page = createTab("MM2", "🔪")
 local jugadorPage = createTab("Jugador", "👤")
 local mundoPage = createTab("Mundo", "🌐")
 
--- Pestaña: Inicio (Resumen y estado del servidor como en la referencia)
+-- Pestaña: Inicio
 createHeader(inicioPage, "Inicio", "Resumen y estado del servidor • Navidad 🎄")
 
 local ProfileCard = Instance.new("Frame")
 ProfileCard.Name = "Perfil"
-ProfileCard.Size = UDim2.new(1, -6, 0, 82)
+ProfileCard.Size = UDim2.new(1, 0, 0, 82)
 ProfileCard.BackgroundColor3 = COLORS.BgCard
 ProfileCard.Parent = inicioPage
 addCorner(ProfileCard, 10)
@@ -716,7 +804,7 @@ BadgeLbl.Parent = ProfileCard
 
 local StatsGrid = Instance.new("Frame")
 StatsGrid.Name = "Estadisticas"
-StatsGrid.Size = UDim2.new(1, -6, 0, 62)
+StatsGrid.Size = UDim2.new(1, 0, 0, 62)
 StatsGrid.BackgroundTransparency = 1
 StatsGrid.Parent = inicioPage
 
@@ -762,10 +850,56 @@ local fpsVal = makeStatBox("FPS")
 local pingVal = makeStatBox("PING")
 local playersVal = makeStatBox("JUGADORES")
 
--- Pestaña: MM2 (Murder Mystery)
-createHeader(mm2Page, "Murder Mystery", "Roles, ESP y utilidades de partida")
+-- Pestaña: Ventajas (Murder, Sheriff, Auto TP Arma Sheriff y Rol)
+createHeader(ventajasPage, "Ventajas Murder y Sheriff", "Disparo a Murder, cuchillo a Sheriff y Auto TP Arma")
 
-createToggle(mm2Page, "ESP Roles (Murderer / Sheriff)", false, function(enabled)
+createToggle(ventajasPage, "Ventaja Sheriff: Disparo Auto al Murderer", false, function(enabled)
+	sheriffAutoShootEnabled = enabled
+end)
+
+createToggle(ventajasPage, "Ventaja Murderer: Lanzar Cuchillo al Sheriff", false, function(enabled)
+	murderAutoKnifeEnabled = enabled
+end)
+
+createToggle(ventajasPage, "Auto TP Arma Sheriff (Si pierde o muere)", false, function(enabled)
+	autoTpGunEnabled = enabled
+end)
+
+createToggle(ventajasPage, "Aviso si te toca Murderer o Sheriff", false, function(enabled)
+	roleAlertEnabled = enabled
+end)
+
+local roleStatusLbl = Instance.new("TextLabel")
+roleStatusLbl.Name = "Estado Rol"
+roleStatusLbl.Size = UDim2.new(1, 0, 0, 34)
+roleStatusLbl.BackgroundColor3 = COLORS.BgCard
+roleStatusLbl.Font = Enum.Font.GothamBold
+roleStatusLbl.TextSize = 12
+roleStatusLbl.TextColor3 = COLORS.AccentGold
+roleStatusLbl.Text = "Modo de rol: Automático (el servidor asigna el rol)"
+roleStatusLbl.Parent = ventajasPage
+addCorner(roleStatusLbl, 8)
+addStroke(roleStatusLbl, COLORS.Border, 1)
+
+createButton(ventajasPage, "Priorizar Rol: Sheriff (Prueba/Local)", "Set Sheriff", COLORS.AccentBlue, function()
+	simulatedRole = "Sheriff"
+	roleStatusLbl.Text = "Modo de rol: Sheriff (Prueba/Local activa)"
+end)
+
+createButton(ventajasPage, "Priorizar Rol: Murderer (Prueba/Local)", "Set Murder", COLORS.AccentRed, function()
+	simulatedRole = "Murderer"
+	roleStatusLbl.Text = "Modo de rol: Murderer (Prueba/Local activa)"
+end)
+
+createButton(ventajasPage, "Volver a Rol Real del Servidor", "Auto Rol", COLORS.AccentGreen, function()
+	simulatedRole = "Auto"
+	roleStatusLbl.Text = "Modo de rol: Automático (el servidor asigna el rol)"
+end)
+
+-- Pestaña: MM2
+createHeader(mm2Page, "Murder Mystery", "ESP, teletransportes y utilidades")
+
+createToggle(mm2Page, "ESP Roles (Murderer / Sheriff / Innocent)", false, function(enabled)
 	espRolesEnabled = enabled
 	if not enabled then
 		for _, plr in ipairs(Players:GetPlayers()) do
@@ -784,22 +918,24 @@ createToggle(mm2Page, "ESP Arma Caída (Gun)", false, function(enabled)
 	end
 end)
 
-createButton(mm2Page, "Ir con el Sheriff", "TP Sheriff", function()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and getPlayerRole(plr) == "Sheriff" and plr.Character then
-			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-			if hrp then
-				teleportToPart(hrp)
-				break
-			end
-		end
-	end
-end)
-
-createButton(mm2Page, "Ir al Arma Caída", "TP Gun", function()
+createButton(mm2Page, "Ir al Arma Caída Ahora", "TP Arma", COLORS.AccentGold, function()
 	local gunPart = findDroppedGun()
 	if gunPart then
 		teleportToPart(gunPart)
+	end
+end)
+
+createButton(mm2Page, "Ir con el Sheriff", "TP Sheriff", COLORS.AccentBlue, function()
+	local _, hrp = findRolePlayer("Sheriff")
+	if hrp then
+		teleportToPart(hrp)
+	end
+end)
+
+createButton(mm2Page, "Ir con el Murderer", "TP Murder", COLORS.AccentRed, function()
+	local _, hrp = findRolePlayer("Murderer")
+	if hrp then
+		teleportToPart(hrp)
 	end
 end)
 
@@ -824,15 +960,18 @@ createToggle(jugadorPage, "Salto Alto (JumpPower 72)", false, function(enabled)
 	end
 end)
 
+createToggle(jugadorPage, "Salto Infinito", false, function(enabled)
+	infJumpEnabled = enabled
+end)
+
 createToggle(jugadorPage, "Noclip (Atravesar paredes)", false, function(enabled)
 	noclipEnabled = enabled
 end)
 
 -- Pestaña: Mundo
-createHeader(mundoPage, "Mundo", "Iluminación y ambiente del mapa")
+createHeader(mundoPage, "Mundo", "Iluminación y ambiente navideño")
 
 createToggle(mundoPage, "FullBright (Ver claro)", false, function(enabled)
-	local Lighting = game:GetService("Lighting")
 	if enabled then
 		Lighting.Brightness = 2.5
 		Lighting.ClockTime = 14
@@ -841,6 +980,32 @@ createToggle(mundoPage, "FullBright (Ver claro)", false, function(enabled)
 		Lighting.Brightness = 1
 		Lighting.GlobalShadows = true
 	end
+end)
+
+createButton(mundoPage, "Clima Nevado (Nieve en el mapa)", "Activar Nieve", COLORS.AccentGreen, function()
+	local existing = Workspace:FindFirstChild("HelexiaWorldSnow")
+	if existing then existing:Destroy() end
+
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local center = hrp and hrp.Position or Vector3.new(0, 30, 0)
+
+	local emitterPart = Instance.new("Part")
+	emitterPart.Name = "HelexiaWorldSnow"
+	emitterPart.Anchored = true
+	emitterPart.CanCollide = false
+	emitterPart.Transparency = 1
+	emitterPart.Size = Vector3.new(120, 2, 120)
+	emitterPart.Position = center + Vector3.new(0, 45, 0)
+	emitterPart.Parent = Workspace
+
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 45
+	pe.Lifetime = NumberRange.new(4, 7)
+	pe.Speed = NumberRange.new(6, 12)
+	pe.SpreadAngle = Vector2.new(25, 25)
+	pe.VelocityInheritance = 0
+	pe.Size = NumberSequence.new(0.45)
+	pe.Parent = emitterPart
 end)
 
 -- Buscador lateral
@@ -919,13 +1084,22 @@ CloseBtn.MouseButton1Click:Connect(function()
 	MainMenu.Visible = false
 end)
 
+UserInputService.JumpRequest:Connect(function()
+	if infJumpEnabled and LocalPlayer.Character then
+		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end)
+
 -- ==========================================
--- 5. BUCLE EN TIEMPO REAL (ESP, STATS, FÍSICA)
+-- 5. BUCLE EN TIEMPO REAL
 -- ==========================================
 local frameCounter = 0
 local lastTick = os.clock()
 
-RunService.RenderStepped:Connect(function(dt)
+RunService.RenderStepped:Connect(function()
 	frameCounter += 1
 	local now = os.clock()
 	if now - lastTick >= 0.5 then
@@ -946,7 +1120,22 @@ RunService.RenderStepped:Connect(function(dt)
 		lastTick = now
 	end
 
-	-- ESP de roles
+	-- Aviso al cambiar de rol
+	local currentRole = getPlayerRole(LocalPlayer)
+	if roleAlertEnabled and currentRole ~= lastKnownRole then
+		lastKnownRole = currentRole
+		if currentRole == "Murderer" or currentRole == "Sheriff" then
+			pcall(function()
+				game:GetService("StarterGui"):SetCore("SendNotification", {
+					Title = "Helexia Hub V 0.0.2 🎄",
+					Text = "¡Te tocó el rol de " .. currentRole .. "!",
+					Duration = 4,
+				})
+			end)
+		end
+	end
+
+	-- ESP roles
 	if espRolesEnabled then
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LocalPlayer then
@@ -955,15 +1144,15 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- ESP de arma caída
+	-- Arma caída y Auto TP Arma Sheriff
+	local droppedGun = findDroppedGun()
 	if espGunEnabled then
-		local gunPart = findDroppedGun()
 		local marker = Workspace:FindFirstChild("HelexiaGunESP")
-		if gunPart then
+		if droppedGun then
 			if not marker then
 				marker = Instance.new("BillboardGui")
 				marker.Name = "HelexiaGunESP"
-				marker.Size = UDim2.new(0, 90, 0, 24)
+				marker.Size = UDim2.new(0, 95, 0, 24)
 				marker.AlwaysOnTop = true
 				marker.Parent = Workspace
 
@@ -974,18 +1163,46 @@ RunService.RenderStepped:Connect(function(dt)
 				lbl.TextSize = 13
 				lbl.TextColor3 = COLORS.AccentGold
 				lbl.TextStrokeTransparency = 0.2
-				lbl.Text = "🔫 GUN"
+				lbl.Text = "🔫 ARMA SHERIFF"
 				lbl.Parent = marker
 			end
-			marker.Adornee = gunPart
+			marker.Adornee = droppedGun
 		elseif marker then
 			marker.Adornee = nil
 		end
 	end
 
+	if autoTpGunEnabled and droppedGun then
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and (hrp.Position - droppedGun.Position).Magnitude > 4 then
+			teleportToPart(droppedGun)
+		end
+	end
+
+	-- Ventaja Sheriff: si ve al Murderer, apunta y dispara
+	local myChar = LocalPlayer.Character
+	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	if sheriffAutoShootEnabled and myHrp and (now - lastShotTime) >= 0.45 then
+		local _, murderHrp = findRolePlayer("Murderer")
+		if murderHrp and hasLineOfSight(myHrp.Position + Vector3.new(0, 1.5, 0), murderHrp.Position + Vector3.new(0, 1.2, 0), myChar) then
+			lastShotTime = now
+			aimAndTriggerTool("sheriff", murderHrp)
+		end
+	end
+
+	-- Ventaja Murderer: si ve al Sheriff, apunta y lanza el cuchillo
+	if murderAutoKnifeEnabled and myHrp and (now - lastThrowTime) >= 0.55 then
+		local _, sheriffHrp = findRolePlayer("Sheriff")
+		if sheriffHrp and hasLineOfSight(myHrp.Position + Vector3.new(0, 1.5, 0), sheriffHrp.Position + Vector3.new(0, 1.2, 0), myChar) then
+			lastThrowTime = now
+			aimAndTriggerTool("murder", sheriffHrp)
+		end
+	end
+
 	-- Velocidad constante
-	if speedLoopEnabled and LocalPlayer.Character then
-		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if speedLoopEnabled and myChar then
+		local hum = myChar:FindFirstChildOfClass("Humanoid")
 		if hum and hum.WalkSpeed ~= desiredWalkSpeed then
 			hum.WalkSpeed = desiredWalkSpeed
 		end
@@ -1003,7 +1220,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ==========================================
--- 6. EJECUTAR ANIMACIÓN DE 5 SEGUNDOS Y MOSTRAR BOTÓN
+-- 6. EJECUTAR ANIMACIÓN DE 5 SEGUNDOS
 -- ==========================================
 task.spawn(function()
 	local barTween = TweenService:Create(
