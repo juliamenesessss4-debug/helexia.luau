@@ -1,4 +1,4 @@
--- HELEXIA HUB V 0.1.2 | Hecho por Polot (TPS Edition - PC & Móvil, Sin Lag)
+-- HELEXIA HUB V 0.1.2 | Hecho por Polot (TPS Edition - Reach Nativo con Tools, Sin Lag)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -10,7 +10,6 @@ local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
-local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
 local startTime = os.clock()
 
@@ -422,7 +421,7 @@ local function createManualActionFloatingButton(cfg)
 	}
 end
 
--- ================= MECÁNICAS DEL BALÓN TPS Y TOOLS =================
+-- ================= MECÁNICAS DEL BALÓN TPS Y REACH NATIVO PARA TOOLS =================
 local isKickAnimPlaying = false
 local function playShootToolAnimation()
 	if isKickAnimPlaying then return end
@@ -502,7 +501,6 @@ local function pushBallForward(ball, root, speed, lift)
 	end
 end
 
--- Sombrerito manual: animación de Shoot y altura controlada (altura del jugador + 0.5 studs)
 local function triggerManualSombrero()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -540,7 +538,9 @@ local function triggerManualSombrero()
 	end
 end
 
--- ================= REACH / HITBOX AL TPS CUANDO USAS TOOLS =================
+-- ================= REACH NATIVO CON FIRETOUCHINTEREST (SIN PATEAR POR TOCAR PANTALLA) =================
+local hasFireTouch = (typeof(firetouchinterest) == "function")
+
 local function getFootPosition(char, root)
 	local rLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightFoot")
 	local lLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
@@ -569,120 +569,26 @@ local function isBallInsideReach(ballPos, char, root)
 	return horizDistSq <= (radius * radius) and vertDist <= maxVert
 end
 
-local lastToolReachAction = 0
-local function applyReachActionToBallsInRange(actionType)
-	if not state.hitboxEnabled then return end
-	local now = os.clock()
-	if now - lastToolReachAction < 0.08 then return end
-
-	resolveGameModules()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not char or not root then return end
-
-	local tool = getEquippedTool()
-	local toolName = tool and tool.Name:lower() or ""
-
-	for ball in pairs(tpsBalls) do
-		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-			lastToolReachAction = now
-			claimBallOwner(ball)
-
-			local look = root.CFrame.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-			if flat.Magnitude < 0.01 then
-				flat = Vector3.new(0, 0, -1)
-			end
-			flat = flat.Unit
-
-			if actionType == "jump_header" then
-				local headerVel = (flat * math.max(24, state.shotPower * 0.65)) + Vector3.new(0, math.max(18, state.jumpVal * 0.45), 0)
-				if ToolManagment and ToolManagment.ApplyForce then
-					pcall(function()
-						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), headerVel, "Head", true)
-					end)
-				end
-			elseif actionType == "release" then
-				local isPass = toolName:find("pass") or toolName:find("pase")
-				local spd = isPass and math.max(16, state.passPower * 0.65) or math.max(40, state.shotPower * 1.25)
-				local lift = isPass and math.max(3, state.passPower * 0.08) or math.max(8, state.shotPower * 0.22)
-				local vel = (flat * spd) + Vector3.new(0, lift, 0)
-				if ToolManagment and ToolManagment.ApplyForce then
-					pcall(function()
-						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), vel, getActiveLegName(), true)
-					end)
-				end
-			elseif actionType == "tackle_or_press" then
-				local tackleVel = (flat * math.max(28, state.passPower * 0.8)) + Vector3.new(0, 6, 0)
-				if ToolManagment and ToolManagment.ApplyForce then
-					pcall(function()
-						ToolManagment.ApplyForce(ball, Vector3.new(1e9, 1e9, 1e9), tackleVel, getActiveLegName(), true)
-					end)
-				end
-			end
+-- Dispara el .Touched real de las partes del personaje con el balón TPS cuando usas tu Tool
+local function triggerNativeToolTouchOnBall(char, ball)
+	if not hasFireTouch then return end
+	local partsToTouch = {
+		char:FindFirstChild("Right Leg"),
+		char:FindFirstChild("Left Leg"),
+		char:FindFirstChild("Right Arm"),
+		char:FindFirstChild("Left Arm"),
+		char:FindFirstChild("Head"),
+		char:FindFirstChild("Torso"),
+	}
+	for _, limb in ipairs(partsToTouch) do
+		if limb and limb:IsA("BasePart") then
+			pcall(function()
+				firetouchinterest(limb, ball, 0)
+				firetouchinterest(limb, ball, 1)
+			end)
 		end
 	end
 end
-
--- Conexiones limpias a inputs de tools (Shoot, Pase, GK, Cabesita/Salto, Tackle)
-mouse.Button1Down:Connect(function()
-	if not state.hitboxEnabled then return end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not char or not root then return end
-	for ball in pairs(tpsBalls) do
-		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-			claimBallOwner(ball)
-		end
-	end
-	if workspace:FindFirstChild("Configuration") and workspace.Configuration:FindFirstChild("SlideTackle") then
-		if workspace.Configuration.SlideTackle.Value then
-			applyReachActionToBallsInRange("tackle_or_press")
-		end
-	end
-end)
-
-mouse.Button1Up:Connect(function()
-	if not state.hitboxEnabled then return end
-	applyReachActionToBallsInRange("release")
-end)
-
-UserInputService.InputBegan:Connect(function(input, gp)
-	if gp or not state.hitboxEnabled then return end
-	if input.KeyCode == Enum.KeyCode.ButtonR2 then
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		if char and root then
-			for ball in pairs(tpsBalls) do
-				if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-					claimBallOwner(ball)
-				end
-			end
-		end
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if not state.hitboxEnabled then return end
-	if input.KeyCode == Enum.KeyCode.ButtonR2 then
-		applyReachActionToBallsInRange("release")
-	end
-end)
-
-local function hookCharacterJump(char)
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Jumping:Connect(function()
-			if state.hitboxEnabled then
-				applyReachActionToBallsInRange("jump_header")
-			end
-		end)
-	end
-end
-if player.Character then
-	hookCharacterJump(player.Character)
-end
-player.CharacterAdded:Connect(hookCharacterJump)
 
 local timingFloat = createToggleFloatingButton({
 	name = "FloatingAutoTiming",
@@ -1265,7 +1171,7 @@ createToggleCard(
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Activa la reach al TPS para patear, dar pase, cabecear, GK y tackle con tus tools",
+	"Amplía la hitbox real hacia el TPS solo al usar Shoot, Pase, GK, Cabesita o Tackle",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
@@ -1492,11 +1398,11 @@ Players.PlayerRemoving:Connect(function()
 	if tpMenuFrame.Visible then refreshPlayerTPList() end
 end)
 
--- ================= LOOP PRINCIPAL (SIN LAG Y CON REACH ACTIVA PARA TOOLS) =================
+-- ================= LOOP PRINCIPAL (REACH NATIVO SOLO CUANDO LA TOOL GOLPEA) =================
 local lastClearTick = 0
 local lastPassTick = 0
 local lastTimingTick = 0
-local lastReachClaimTick = 0
+local lastNativeTouchTick = 0
 local lastModuleCheck = 0
 local appliedSpeed, appliedJump, appliedFov = -1, -1, -1
 
@@ -1551,12 +1457,24 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
+	-- Detecta si la tool equipada (Shoot, Pase, GK, Cabesita, Tackle) está ejecutando su golpe/acción
+	local equippedTool = getEquippedTool()
+	local isToolActiveAction = false
+	if ToolManagment and ToolManagment.GetUsing then
+		local ok, using = pcall(function() return ToolManagment.GetUsing() end)
+		isToolActiveAction = ok and using == true
+	end
+	if hum and hum.PlatformStand then
+		isToolActiveAction = true -- SlideTackle activo
+	end
+
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-			-- Mantiene propiedad disponible del balón dentro de la reach para que tus tools peguen sin fallar
-			if state.hitboxEnabled and (now - lastReachClaimTick >= 0.14) then
-				lastReachClaimTick = now
+			-- Reach nativo: solo dispara .Touched de las extremidades cuando la Tool está en acción
+			if state.hitboxEnabled and equippedTool and isToolActiveAction and (now - lastNativeTouchTick >= 0.04) then
+				lastNativeTouchTick = now
 				claimBallOwner(ball)
+				triggerNativeToolTouchOnBall(char, ball)
 			end
 
 			if state.autoTimingON and (now - lastTimingTick >= 0.08) then
