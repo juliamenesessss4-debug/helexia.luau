@@ -1,6 +1,6 @@
 -- ==========================================
 -- HELEXIA HUB V 0.0.2 - Hecho por Polot
--- Sin "Cargando... 0%" + Curvas TPS / Touch en Jugador
+-- Optimizado sin lag para Delta (Touch / Móvil)
 -- ==========================================
 
 local Players = game:GetService("Players")
@@ -48,6 +48,7 @@ local function addStroke(inst, col, th)
 	return s
 end
 
+-- Arrastre táctil ligero
 local function makeDraggable(handle, target, onTap)
 	local activeInput = nil
 	local startPosScreen = Vector2.zero
@@ -55,13 +56,11 @@ local function makeDraggable(handle, target, onTap)
 	local dragged = false
 
 	handle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if activeInput == nil then
-				activeInput = input
-				startPosScreen = Vector2.new(input.Position.X, input.Position.Y)
-				startFramePos = target.Position
-				dragged = false
-			end
+		if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and not activeInput then
+			activeInput = input
+			startPosScreen = Vector2.new(input.Position.X, input.Position.Y)
+			startFramePos = target.Position
+			dragged = false
 		end
 	end)
 
@@ -103,7 +102,7 @@ screenGui.DisplayOrder = 999
 screenGui.Parent = playerGui
 
 -- ==========================================
--- 1. TARJETA NAVIDEÑA LIMPIA DE 5 SEGUNDOS
+-- 1. TARJETA NAVIDEÑA DE 5 SEGUNDOS (SIN PORCENTAJE)
 -- ==========================================
 local introCard = Instance.new("Frame")
 introCard.Name = "IntroCard"
@@ -331,7 +330,7 @@ local function createPage(name)
 	p.BackgroundTransparency = 1
 	p.ScrollBarThickness = 3
 	p.Visible = false
-	p.CanvasSize = UDim2.new(0, 0, 0, 420)
+	p.CanvasSize = UDim2.new(0, 0, 0, 380)
 	p.ZIndex = 32
 	p.Parent = contentArea
 
@@ -439,7 +438,7 @@ local inicioPage = addTab("🏠", "Inicio")
 local jugadorPage = addTab("👤", "Jugador")
 local mundoPage = addTab("❄️", "Mundo")
 
--- Inicio: Perfil + Stats + Discord
+-- Inicio
 local hTitle = Instance.new("TextLabel")
 hTitle.Text = "Inicio"
 hTitle.Font = Enum.Font.GothamBlack
@@ -565,51 +564,63 @@ discBtn.MouseButton1Click:Connect(function()
 		setclipboard(DISCORD_INVITE)
 		discBtn.Text = "✅  Enlace copiado"
 	else
-		discBtn.Text = "⚠️  No compatible en este ejecutor"
+		discBtn.Text = "⚠️  No compatible"
 	end
-	task.wait(1.8)
+	task.wait(1.5)
 	if discBtn.Parent then
 		discBtn.Text = "📋  Copiar enlace del Discord"
 	end
 end)
 
 -- ==========================================
--- JUGADOR: CURVAS PARA EL BALÓN (TPS / TOUCH)
+-- JUGADOR: CURVAS PARA EL BALÓN (TPS / TOUCH) SIN LAG
 -- ==========================================
 local curveEnabled = false
 local curveModes = { "Derecha (Curva)", "Izquierda (Curva)", "Fuerte (Spin)" }
 local curveModeIndex = 1
-local touchedCooldown = {}
+local cachedBalls = {}
+local lastBallScan = 0
+local ballCooldown = {}
 
-local function isLikelyBall(part)
-	if not part or not part:IsA("BasePart") or part.Anchored then
+local function isBallPart(inst)
+	if not inst:IsA("BasePart") or inst.Anchored then
 		return false
 	end
-	local n = string.lower(part.Name)
-	if string.find(n, "ball") or string.find(n, "balon") or string.find(n, "balón") or string.find(n, "football") or string.find(n, "soccer") or string.find(n, "tps") then
+	if inst:IsA("Part") and inst.Shape == Enum.PartType.Ball then
 		return true
 	end
-	if part:GetAttribute("IsBall") or part:GetAttribute("Ball") then
-		return true
-	end
-	local parent = part.Parent
-	if parent then
-		local pn = string.lower(parent.Name)
-		if string.find(pn, "ball") or string.find(pn, "balon") or string.find(pn, "balón") or string.find(pn, "football") or string.find(pn, "soccer") then
-			return true
-		end
-	end
-	return false
+	local n = string.lower(inst.Name)
+	return string.find(n, "ball") ~= nil
+		or string.find(n, "balon") ~= nil
+		or string.find(n, "balón") ~= nil
+		or string.find(n, "football") ~= nil
+		or string.find(n, "soccer") ~= nil
 end
 
-local function applyCurveToBall(ballPart)
-	if not curveEnabled or not ballPart or not ballPart:IsA("BasePart") then
+local function refreshBallCache()
+	table.clear(cachedBalls)
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if isBallPart(obj) then
+			table.insert(cachedBalls, obj)
+		elseif obj:IsA("Model") or obj:IsA("Folder") then
+			for _, sub in ipairs(obj:GetChildren()) do
+				if isBallPart(sub) then
+					table.insert(cachedBalls, sub)
+				end
+			end
+		end
+	end
+end
+
+local function applyCurve(ballPart)
+	if not curveEnabled or not ballPart or not ballPart.Parent or ballPart.Anchored then
 		return
 	end
-	if touchedCooldown[ballPart] and (os.clock() - touchedCooldown[ballPart]) < 0.25 then
+	local now = os.clock()
+	if ballCooldown[ballPart] and (now - ballCooldown[ballPart]) < 0.25 then
 		return
 	end
-	touchedCooldown[ballPart] = os.clock()
+	ballCooldown[ballPart] = now
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -621,7 +632,6 @@ local function applyCurveToBall(ballPart)
 	local spinPower = (mode == "Fuerte (Spin)") and 65 or 38
 	local sideDir = (mode == "Izquierda (Curva)") and 1 or -1
 
-	-- Aplica efecto angular (curva / spin) y leve empuje lateral para doblar la trayectoria
 	local oldSpin = ballPart:FindFirstChild("HelexiaCurveSpin")
 	if oldSpin then
 		oldSpin:Destroy()
@@ -633,55 +643,34 @@ local function applyCurveToBall(ballPart)
 	bav.AngularVelocity = Vector3.new(0, sideDir * spinPower, (mode == "Fuerte (Spin)") and 18 or 8)
 	bav.Parent = ballPart
 
-	local lookDir = hrp.CFrame.LookVector
-	local rightDir = hrp.CFrame.RightVector
-	ballPart.AssemblyLinearVelocity = ballPart.AssemblyLinearVelocity + (lookDir * 12) + (rightDir * (-sideDir * 14))
+	ballPart.AssemblyLinearVelocity = ballPart.AssemblyLinearVelocity
+		+ (hrp.CFrame.LookVector * 12)
+		+ (hrp.CFrame.RightVector * (-sideDir * 14))
 
-	task.delay(1.1, function()
+	task.delay(1.0, function()
 		if bav and bav.Parent then
 			bav:Destroy()
 		end
 	end)
 end
 
-local function hookCharacterBalls(char)
+local function hookCharacter(char)
 	local hrp = char:WaitForChild("HumanoidRootPart", 5)
 	if not hrp then
 		return
 	end
 	hrp.Touched:Connect(function(hit)
-		if curveEnabled and isLikelyBall(hit) then
-			applyCurveToBall(hit)
+		if curveEnabled and isBallPart(hit) then
+			applyCurve(hit)
 		end
 	end)
 end
 
 if player.Character then
-	hookCharacterBalls(player.Character)
+	hookCharacter(player.Character)
 end
-player.CharacterAdded:Connect(hookCharacterBalls)
+player.CharacterAdded:Connect(hookCharacter)
 
--- Detección cercana por si el balón es pateado/tocado con hitbox o herramienta en TPS/Touch
-task.spawn(function()
-	while screenGui.Parent do
-		if curveEnabled and player.Character then
-			local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-			if hrp then
-				for _, obj in ipairs(Workspace:GetDescendants()) do
-					if isLikelyBall(obj) then
-						local dist = (obj.Position - hrp.Position).Magnitude
-						if dist <= 6.5 and obj.AssemblyLinearVelocity.Magnitude > 14 then
-							applyCurveToBall(obj)
-						end
-					end
-				end
-			end
-		end
-		task.wait(0.08)
-	end
-end)
-
--- Card personalizada para Curvas para el balón (TPS / Touch)
 local curveCard = Instance.new("Frame")
 curveCard.Name = "Curvas para el balón (TPS / Touch)"
 curveCard.Size = UDim2.new(1, -4, 0, 74)
@@ -729,10 +718,7 @@ addCorner(modeBtn, 6)
 addStroke(modeBtn, Theme.Stroke, 1)
 
 modeBtn.MouseButton1Click:Connect(function()
-	curveModeIndex += 1
-	if curveModeIndex > #curveModes then
-		curveModeIndex = 1
-	end
+	curveModeIndex = (curveModeIndex % #curveModes) + 1
 	cSub.Text = "Efecto: " .. curveModes[curveModeIndex]
 end)
 
@@ -752,6 +738,10 @@ curveToggleBtn.MouseButton1Click:Connect(function()
 	curveEnabled = not curveEnabled
 	curveToggleBtn.Text = curveEnabled and "Activo" or "Activar"
 	curveToggleBtn.BackgroundColor3 = curveEnabled and Theme.RedXmas or Theme.GreenXmas
+	if curveEnabled then
+		refreshBallCache()
+		lastBallScan = os.clock()
+	end
 end)
 
 addToggle(jugadorPage, "Velocidad Extra", "Aumenta WalkSpeed a 28", function(on)
@@ -786,20 +776,49 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
--- Stats en loop separado
-task.spawn(function()
-	local t0 = os.clock()
-	while screenGui.Parent do
-		local dt = RunService.RenderStepped:Wait()
-		if dt > 0 then
-			fpsLbl.Text = tostring(math.clamp(math.round(1 / dt), 1, 240))
+-- Loop único de bajo consumo: FPS ligero + stats cada 1s + chequeo de balones cacheados
+local frames = 0
+local lastFpsTime = os.clock()
+local lastStatsTime = os.clock()
+local startTime = os.clock()
+
+RunService.RenderStepped:Connect(function()
+	if not screenGui.Parent then
+		return
+	end
+	frames += 1
+	local now = os.clock()
+
+	if now - lastFpsTime >= 1 then
+		fpsLbl.Text = tostring(frames)
+		frames = 0
+		lastFpsTime = now
+	end
+
+	if curveEnabled then
+		if now - lastBallScan >= 1.5 then
+			refreshBallCache()
+			lastBallScan = now
 		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for _, ball in ipairs(cachedBalls) do
+				if ball.Parent and not ball.Anchored then
+					if (ball.Position - hrp.Position).Magnitude <= 6 and ball.AssemblyLinearVelocity.Magnitude > 14 then
+						applyCurve(ball)
+					end
+				end
+			end
+		end
+	end
+
+	if now - lastStatsTime >= 1 then
+		lastStatsTime = now
 		local pingItem = Stats.Network.ServerStatsItem:FindFirstChild("Data Ping")
 		pingLbl.Text = pingItem and (tostring(math.round(pingItem:GetValue())) .. " ms") or "N/A"
 		plrLbl.Text = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers)
-		local sec = math.floor(os.clock() - t0)
+		local sec = math.floor(now - startTime)
 		sesLbl.Text = string.format("%02d:%02d", math.floor(sec / 60), sec % 60)
-		task.wait(0.5)
 	end
 end)
 
@@ -816,21 +835,19 @@ end)
 selectTab("Inicio")
 
 -- ==========================================
--- ANIMACIÓN DE 5 SEGUNDOS (SIN PORCENTAJE EN TEXTO)
+-- ANIMACIÓN DE 5 SEGUNDOS SIN LAG
 -- ==========================================
 task.spawn(function()
 	local duration = 5
-	local startT = os.clock()
+	local t0 = os.clock()
 
 	while true do
-		local elapsed = os.clock() - startT
-		local alpha = math.clamp(elapsed / duration, 0, 1)
-		barFill.Size = UDim2.new(alpha, 0, 1, 0)
-
-		if alpha >= 1 then
+		local p = math.clamp((os.clock() - t0) / duration, 0, 1)
+		barFill.Size = UDim2.new(p, 0, 1, 0)
+		if p >= 1 then
 			break
 		end
-		RunService.RenderStepped:Wait()
+		task.wait(0.03)
 	end
 
 	introCard.Visible = false
