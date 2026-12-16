@@ -1,8 +1,7 @@
 -- Helexia Hub V 0.0.2 | Hecho por Polot
--- Navidad Edition - Delta Touch (Fixed Progress Bar & Menu)
+-- Navidad Edition - Delta Touch
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Stats = game:GetService("Stats")
@@ -59,7 +58,6 @@ local function stroke(inst, col, th, tr)
 	return s
 end
 
--- Arrastrar en Touch sin interferir con el toque simple
 local function enableDrag(handle, frameToMove, onTap)
 	local holding = false
 	local dragged = false
@@ -76,7 +74,7 @@ local function enableDrag(handle, frameToMove, onTap)
 	end)
 
 	handle.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if holding then
 				holding = false
 				if not dragged and onTap then
@@ -87,7 +85,7 @@ local function enableDrag(handle, frameToMove, onTap)
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if holding and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+		if holding and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseMovement) then
 			local delta = input.Position - originInput
 			if delta.Magnitude > 6 then
 				dragged = true
@@ -114,24 +112,14 @@ screen.Parent = parentGui
 -- ==========================================
 local animBox = Instance.new("Frame")
 animBox.Name = "ChristmasAnim5s"
-animBox.Size = UDim2.new(0, 315, 0, 148)
-animBox.Position = UDim2.new(0.5, -157.5, 0.25, -74)
+animBox.Size = UDim2.new(0, 320, 0, 152)
+animBox.Position = UDim2.new(0.5, -160, 0.25, -76)
 animBox.BackgroundColor3 = Colors.Bg
 animBox.BackgroundTransparency = 0.05
-animBox.ClipsDescendants = true
 animBox.ZIndex = 10
 animBox.Parent = screen
 round(animBox, 16)
 stroke(animBox, Colors.Red, 2, 0.1)
-
-local animGrad = Instance.new("UIGradient")
-animGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 56, 42)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(18, 26, 42)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(66, 22, 30)),
-})
-animGrad.Rotation = 35
-animGrad.Parent = animBox
 
 local lightsBar = Instance.new("Frame")
 lightsBar.Size = UDim2.new(1, 0, 0, 14)
@@ -150,29 +138,17 @@ for i = 1, 10 do
 	round(lamp, 99)
 end
 
-for i = 1, 8 do
+for i = 1, 6 do
 	local snow = Instance.new("TextLabel")
 	snow.Text = "❄"
 	snow.TextSize = math.random(12, 16)
 	snow.TextColor3 = Colors.White
-	snow.TextTransparency = 0.35
+	snow.TextTransparency = 0.25
 	snow.BackgroundTransparency = 1
 	snow.Size = UDim2.new(0, 18, 0, 18)
-	snow.Position = UDim2.new(math.random(8, 90) / 100, 0, -0.15, 0)
+	snow.Position = UDim2.new(math.random(10, 88) / 100, 0, math.random(15, 65) / 100, 0)
 	snow.ZIndex = 11
 	snow.Parent = animBox
-
-	task.spawn(function()
-		task.wait(math.random() * 1.2)
-		while animBox.Parent do
-			snow.Position = UDim2.new(snow.Position.X.Scale, 0, -0.15, 0)
-			local tw = TweenService:Create(snow, TweenInfo.new(2.2, Enum.EasingStyle.Linear), {
-				Position = UDim2.new(snow.Position.X.Scale, 0, 1.05, 0)
-			})
-			tw:Play()
-			tw.Completed:Wait()
-		end
-	end)
 end
 
 local t1 = Instance.new("TextLabel")
@@ -181,8 +157,8 @@ t1.Font = Enum.Font.GothamBold
 t1.TextSize = 21
 t1.TextColor3 = Colors.White
 t1.BackgroundTransparency = 1
-t1.Size = UDim2.new(1, -12, 0, 30)
-t1.Position = UDim2.new(0, 6, 0, 22)
+t1.Size = UDim2.new(1, -12, 0, 28)
+t1.Position = UDim2.new(0, 6, 0, 20)
 t1.ZIndex = 14
 t1.Parent = animBox
 
@@ -192,8 +168,8 @@ t2.Font = Enum.Font.GothamBold
 t2.TextSize = 15
 t2.TextColor3 = Colors.Gold
 t2.BackgroundTransparency = 1
-t2.Size = UDim2.new(1, -12, 0, 22)
-t2.Position = UDim2.new(0, 6, 0, 52)
+t2.Size = UDim2.new(1, -12, 0, 20)
+t2.Position = UDim2.new(0, 6, 0, 48)
 t2.ZIndex = 14
 t2.Parent = animBox
 
@@ -203,29 +179,40 @@ t3.Font = Enum.Font.GothamSemibold
 t3.TextSize = 13
 t3.TextColor3 = Color3.fromRGB(165, 248, 198)
 t3.BackgroundTransparency = 1
-t3.Size = UDim2.new(1, -12, 0, 22)
-t3.Position = UDim2.new(0, 6, 0, 76)
+t3.Size = UDim2.new(1, -12, 0, 20)
+t3.Position = UDim2.new(0, 6, 0, 70)
 t3.ZIndex = 14
 t3.Parent = animBox
 
-local progBack = Instance.new("Frame")
-progBack.Size = UDim2.new(0.84, 0, 0, 8)
-progBack.Position = UDim2.new(0.08, 0, 1, -18)
-progBack.BackgroundColor3 = Color3.fromRGB(36, 48, 70)
-progBack.BorderSizePixel = 0
-progBack.ClipsDescendants = true
-progBack.ZIndex = 14
-progBack.Parent = animBox
-round(progBack, 99)
+-- Barra de carga visible con bloques rojos y contador de 5s
+local progRow = Instance.new("Frame")
+progRow.Size = UDim2.new(0.88, 0, 0, 22)
+progRow.Position = UDim2.new(0.06, 0, 1, -30)
+progRow.BackgroundColor3 = Color3.fromRGB(28, 38, 56)
+progRow.BorderSizePixel = 0
+progRow.ZIndex = 14
+progRow.Parent = animBox
+round(progRow, 6)
+stroke(progRow, Colors.Gold, 1, 0.3)
 
-local progBar = Instance.new("Frame")
-progBar.Size = UDim2.new(0, 0, 1, 0)
-progBar.Position = UDim2.new(0, 0, 0, 0)
-progBar.BackgroundColor3 = Colors.Red
-progBar.BorderSizePixel = 0
-progBar.ZIndex = 15
-progBar.Parent = progBack
-round(progBar, 99)
+local progText = Instance.new("TextLabel")
+progText.Text = "Cargando... 0%"
+progText.Font = Enum.Font.GothamBold
+progText.TextSize = 11
+progText.TextColor3 = Colors.White
+progText.BackgroundTransparency = 1
+progText.Size = UDim2.new(1, 0, 1, 0)
+progText.ZIndex = 16
+progText.Parent = progRow
+
+local progFill = Instance.new("Frame")
+progFill.Size = UDim2.new(0.02, 0, 1, 0)
+progFill.Position = UDim2.new(0, 0, 0, 0)
+progFill.BackgroundColor3 = Colors.Red
+progFill.BorderSizePixel = 0
+progFill.ZIndex = 15
+progFill.Parent = progRow
+round(progFill, 6)
 
 -- ==========================================
 -- 2. BOTÓN FLOTANTE ARRASTRABLE ("HH" / "Helexia")
@@ -242,14 +229,6 @@ floatBtn.ZIndex = 20
 floatBtn.Parent = screen
 round(floatBtn, 18)
 stroke(floatBtn, Colors.Gold, 2, 0.1)
-
-local floatGrad = Instance.new("UIGradient")
-floatGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(185, 32, 42)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 122, 68)),
-})
-floatGrad.Rotation = 135
-floatGrad.Parent = floatBtn
 
 local hhTitle = Instance.new("TextLabel")
 hhTitle.Text = "HH"
@@ -809,7 +788,6 @@ for _, s in ipairs(sections) do
 	ic.Size = UDim2.new(0, 22, 1, 0)
 	ic.Position = UDim2.new(0, 5, 0, 0)
 	ic.ZIndex = 29
-	btn.Parent = navScroll
 	ic.Parent = btn
 
 	local nm = Instance.new("TextLabel")
@@ -877,16 +855,22 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
--- Llenado progresivo exacto de 5 segundos -> luego aparece el botón flotante
+-- Progreso de 5 segundos exactos -> luego muestra el botón flotante
 task.spawn(function()
 	local duration = 5
 	local t0 = os.clock()
-	while os.clock() - t0 < duration do
-		local alpha = math.clamp((os.clock() - t0) / duration, 0, 1)
-		progBar.Size = UDim2.new(alpha, 0, 1, 0)
-		RunService.RenderStepped:Wait()
+	while true do
+		local elapsed = os.clock() - t0
+		local alpha = math.clamp(elapsed / duration, 0, 1)
+		progFill.Size = UDim2.new(math.max(0.02, alpha), 0, 1, 0)
+		progText.Text = string.format("Cargando... %d%%", math.floor(alpha * 100))
+		if elapsed >= duration then
+			break
+		end
+		task.wait(0.05)
 	end
-	progBar.Size = UDim2.new(1, 0, 1, 0)
+	progFill.Size = UDim2.new(1, 0, 1, 0)
+	progText.Text = "Cargando... 100%"
 	task.wait(0.15)
 	animBox:Destroy()
 	floatBtn.Visible = true
