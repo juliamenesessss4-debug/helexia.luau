@@ -1,31 +1,27 @@
 -- ==========================================
 -- HELEXIA HUB V 0.0.2 - Hecho por Polot
--- Compatible con Delta (Touch / Móvil)
+-- Fix carga 5s + Touch estable en Delta
 -- ==========================================
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Stats = game:GetService("Stats")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Evitar duplicados si se re-ejecuta
-local existingGui = playerGui:FindFirstChild("HelexiaHub_V002")
-if existingGui then
-	existingGui:Destroy()
+local oldGui = playerGui:FindFirstChild("HelexiaHub_V002")
+if oldGui then
+	oldGui:Destroy()
 end
 
--- Paleta navideña oscura (inspirada en el diseño de referencia)
 local Theme = {
 	BgMain = Color3.fromRGB(20, 24, 34),
 	BgSidebar = Color3.fromRGB(16, 20, 29),
 	BgCard = Color3.fromRGB(26, 33, 47),
 	BgItem = Color3.fromRGB(32, 40, 56),
-	Stroke = Color3.fromRGB(58, 72, 98),
-	RedXmas = Color3.fromRGB(210, 52, 62),
+	Stroke = Color3.fromRGB(62, 78, 106),
+	RedXmas = Color3.fromRGB(215, 52, 62),
 	GreenXmas = Color3.fromRGB(42, 168, 96),
 	GoldXmas = Color3.fromRGB(245, 196, 81),
 	IceBlue = Color3.fromRGB(125, 205, 255),
@@ -35,252 +31,226 @@ local Theme = {
 
 local DISCORD_INVITE = "https://discord.gg/tu-invitacion-aqui"
 
--- Helper para redondear esquinas
-local function addCorner(instance, radius)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
-	corner.Parent = instance
-	return corner
+local function addCorner(inst, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = inst
+	return c
 end
 
--- Helper para bordes
-local function addStroke(instance, color, thickness)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = color or Theme.Stroke
-	stroke.Thickness = thickness or 1
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = instance
-	return stroke
+local function addStroke(inst, col, th)
+	local s = Instance.new("UIStroke")
+	s.Color = col or Theme.Stroke
+	s.Thickness = th or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = inst
+	return s
 end
 
--- Helper para arrastrar con Touch o Mouse sin interferir con el scroll
-local function makeDraggable(dragHandle, targetFrame, onClickCallback)
-	local dragging = false
-	local moved = false
-	local dragInput = nil
-	local dragStart = Vector2.zero
-	local startPos = UDim2.new()
+-- Arrastre táctil seguro (Touch + Mouse)
+local function makeDraggable(handle, target, onTap)
+	local activeInput = nil
+	local startPosScreen = Vector2.zero
+	local startFramePos = UDim2.new()
+	local dragged = false
 
-	dragHandle.InputBegan:Connect(function(input)
+	handle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true
-			moved = false
-			dragStart = Vector2.new(input.Position.X, input.Position.Y)
-			startPos = targetFrame.Position
-			dragInput = input
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-					if not moved and onClickCallback then
-						onClickCallback()
-					end
-				end
-			end)
+			if activeInput == nil then
+				activeInput = input
+				startPosScreen = Vector2.new(input.Position.X, input.Position.Y)
+				startFramePos = target.Position
+				dragged = false
+			end
 		end
 	end)
 
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
-			if dragging and input == dragInput then
-				local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
-				if delta.Magnitude > 8 then
-					moved = true
-				end
-				targetFrame.Position = UDim2.new(
-					startPos.X.Scale,
-					startPos.X.Offset + delta.X,
-					startPos.Y.Scale,
-					startPos.Y.Offset + delta.Y
+	handle.InputChanged:Connect(function(input)
+		if input == activeInput and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = Vector2.new(input.Position.X, input.Position.Y) - startPosScreen
+			if delta.Magnitude > 10 then
+				dragged = true
+			end
+			if dragged then
+				target.Position = UDim2.new(
+					startFramePos.X.Scale,
+					startFramePos.X.Offset + delta.X,
+					startFramePos.Y.Scale,
+					startFramePos.Y.Offset + delta.Y
 				)
+			end
+		end
+	end)
+
+	handle.InputEnded:Connect(function(input)
+		if input == activeInput then
+			local wasTap = not dragged
+			activeInput = nil
+			dragged = false
+			if wasTap and onTap then
+				onTap()
 			end
 		end
 	end)
 end
 
--- ScreenGui principal
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "HelexiaHub_V002"
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999
 screenGui.Parent = playerGui
 
 -- ==========================================
--- 1. ANIMACIÓN NAVIDEÑA DE 5 SEGUNDOS (NO TAPA TODA LA PANTALLA)
+-- 1. TARJETA NAVIDEÑA DE 5 SEGUNDOS (NO TAPA TODA LA PANTALLA)
 -- ==========================================
 local introCard = Instance.new("Frame")
 introCard.Name = "IntroCard"
-introCard.Size = UDim2.new(0, 310, 0, 175)
-introCard.Position = UDim2.new(0.5, -155, 0.5, -87)
+introCard.Size = UDim2.new(0, 320, 0, 185)
+introCard.Position = UDim2.new(0.5, -160, 0.5, -92)
 introCard.BackgroundColor3 = Theme.BgMain
 introCard.ClipsDescendants = true
-introCard.ZIndex = 50
+introCard.ZIndex = 60
 introCard.Parent = screenGui
 addCorner(introCard, 16)
 addStroke(introCard, Theme.GoldXmas, 2)
 
--- Franja superior navideña (rojo + dorado)
 local topGarland = Instance.new("Frame")
-topGarland.Size = UDim2.new(1, 0, 0, 8)
-topGarland.BackgroundColor3 = Theme.RedXmas
+topGarland.Size = UDim2.new(1, 0, 0, 12)
+topGarland.BackgroundColor3 = Theme.GreenXmas
 topGarland.BorderSizePixel = 0
-topGarland.ZIndex = 52
+topGarland.ZIndex = 62
 topGarland.Parent = introCard
 
-local garlandGrad = Instance.new("UIGradient")
-garlandGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Theme.RedXmas),
-	ColorSequenceKeypoint.new(0.5, Theme.GoldXmas),
-	ColorSequenceKeypoint.new(1, Theme.GreenXmas),
-})
-garlandGrad.Parent = topGarland
+local lightsText = Instance.new("TextLabel")
+lightsText.Text = "🔴  🟡  🟢  🔴  🟡  🟢  🔴  🟡"
+lightsText.Font = Enum.Font.GothamBold
+lightsText.TextSize = 11
+lightsText.BackgroundTransparency = 1
+lightsText.Size = UDim2.new(1, 0, 0, 14)
+lightsText.Position = UDim2.new(0, 0, 0, 13)
+lightsText.ZIndex = 62
+lightsText.Parent = introCard
 
--- Copos de nieve animados dentro de la tarjeta de 5s
-local snowActive = true
-for i = 1, 14 do
-	task.spawn(function()
-		local flake = Instance.new("TextLabel")
-		flake.Text = (i % 2 == 0) and "❄" or "✦"
-		flake.TextColor3 = (i % 3 == 0) and Theme.GoldXmas or Theme.IceBlue
-		flake.TextTransparency = 0.25
-		flake.Font = Enum.Font.GothamBold
-		flake.TextSize = math.random(12, 18)
-		flake.BackgroundTransparency = 1
-		flake.Size = UDim2.new(0, 20, 0, 20)
-		flake.ZIndex = 51
-		flake.Parent = introCard
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Text = "🎄 Helexia Hub 🎄"
+titleLbl.Font = Enum.Font.GothamBlack
+titleLbl.TextSize = 23
+titleLbl.TextColor3 = Theme.TextMain
+titleLbl.BackgroundTransparency = 1
+titleLbl.Position = UDim2.new(0, 12, 0, 30)
+titleLbl.Size = UDim2.new(1, -24, 0, 30)
+titleLbl.ZIndex = 63
+titleLbl.Parent = introCard
 
-		while snowActive and flake.Parent do
-			local startX = math.random(10, 280)
-			local fallTime = math.random(16, 28) / 10
-			flake.Position = UDim2.new(0, startX, 0, -20)
-			local tw = TweenService:Create(flake, TweenInfo.new(fallTime, Enum.EasingStyle.Linear), {
-				Position = UDim2.new(0, startX + math.random(-18, 18), 1, 10),
-				Rotation = math.random(-120, 120),
-			})
-			tw:Play()
-			task.wait(fallTime)
-		end
-	end)
-end
+local verLbl = Instance.new("TextLabel")
+verLbl.Text = "V 0.0.2"
+verLbl.Font = Enum.Font.GothamBold
+verLbl.TextSize = 15
+verLbl.TextColor3 = Theme.GoldXmas
+verLbl.BackgroundTransparency = 1
+verLbl.Position = UDim2.new(0, 12, 0, 62)
+verLbl.Size = UDim2.new(1, -24, 0, 22)
+verLbl.ZIndex = 63
+verLbl.Parent = introCard
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Text = "🎄 Helexia Hub"
-titleLabel.Font = Enum.Font.GothamBlack
-titleLabel.TextSize = 24
-titleLabel.TextColor3 = Theme.TextMain
-titleLabel.BackgroundTransparency = 1
-titleLabel.Position = UDim2.new(0, 16, 0, 22)
-titleLabel.Size = UDim2.new(1, -32, 0, 32)
-titleLabel.ZIndex = 53
-titleLabel.Parent = introCard
+local authLbl = Instance.new("TextLabel")
+authLbl.Text = "Hecho por Polot  ❄️"
+authLbl.Font = Enum.Font.GothamMedium
+authLbl.TextSize = 13
+authLbl.TextColor3 = Theme.IceBlue
+authLbl.BackgroundTransparency = 1
+authLbl.Position = UDim2.new(0, 12, 0, 86)
+authLbl.Size = UDim2.new(1, -24, 0, 20)
+authLbl.ZIndex = 63
+authLbl.Parent = introCard
 
-local versionLabel = Instance.new("TextLabel")
-versionLabel.Text = "V 0.0.2  •  ❄️ Edición Navidad"
-versionLabel.Font = Enum.Font.GothamBold
-versionLabel.TextSize = 13
-versionLabel.TextColor3 = Theme.GoldXmas
-versionLabel.BackgroundTransparency = 1
-versionLabel.Position = UDim2.new(0, 16, 0, 56)
-versionLabel.Size = UDim2.new(1, -32, 0, 22)
-versionLabel.ZIndex = 53
-versionLabel.Parent = introCard
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -32, 0, 18)
+barBg.Position = UDim2.new(0, 16, 1, -54)
+barBg.BackgroundColor3 = Theme.BgSidebar
+barBg.ClipsDescendants = true
+barBg.ZIndex = 63
+barBg.Parent = introCard
+addCorner(barBg, 6)
+addStroke(barBg, Theme.GoldXmas, 1)
 
-local authorLabel = Instance.new("TextLabel")
-authorLabel.Text = "Hecho por Polot"
-authorLabel.Font = Enum.Font.GothamMedium
-authorLabel.TextSize = 13
-authorLabel.TextColor3 = Theme.TextMuted
-authorLabel.BackgroundTransparency = 1
-authorLabel.Position = UDim2.new(0, 16, 0, 82)
-authorLabel.Size = UDim2.new(1, -32, 0, 22)
-authorLabel.ZIndex = 53
-authorLabel.Parent = introCard
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0, 0, 1, 0)
+barFill.Position = UDim2.new(0, 0, 0, 0)
+barFill.BackgroundColor3 = Theme.GreenXmas
+barFill.BorderSizePixel = 0
+barFill.ZIndex = 64
+barFill.Parent = barBg
 
--- Barra de carga de exactamente 5 segundos
-local progressBg = Instance.new("Frame")
-progressBg.Size = UDim2.new(1, -36, 0, 10)
-progressBg.Position = UDim2.new(0, 18, 1, -34)
-progressBg.BackgroundColor3 = Theme.BgSidebar
-progressBg.ZIndex = 53
-progressBg.Parent = introCard
-addCorner(progressBg, 6)
-
-local progressFill = Instance.new("Frame")
-progressFill.Size = UDim2.new(0, 0, 1, 0)
-progressFill.BackgroundColor3 = Theme.GreenXmas
-progressFill.ZIndex = 54
-progressFill.Parent = progressBg
-addCorner(progressFill, 6)
+local statusLbl = Instance.new("TextLabel")
+statusLbl.Text = "Cargando... 0%"
+statusLbl.Font = Enum.Font.GothamBold
+statusLbl.TextSize = 12
+statusLbl.TextColor3 = Theme.TextMain
+statusLbl.BackgroundTransparency = 1
+statusLbl.Position = UDim2.new(0, 16, 1, -30)
+statusLbl.Size = UDim2.new(1, -32, 0, 20)
+statusLbl.ZIndex = 65
+statusLbl.Parent = introCard
 
 -- ==========================================
--- 2. BOTÓN FLOTANTE ARRASTRABLE ("HH" / "Helexia")
+-- 2. BOTÓN FLOTANTE ("HH" / "Helexia")
 -- ==========================================
-local floatBtn = Instance.new("TextButton")
-floatBtn.Name = "FloatingButton"
+local floatBtn = Instance.new("Frame")
+floatBtn.Name = "FloatingHH"
 floatBtn.Size = UDim2.new(0, 68, 0, 68)
-floatBtn.Position = UDim2.new(0, 24, 0.35, 0)
+floatBtn.Position = UDim2.new(0, 20, 0.35, 0)
 floatBtn.BackgroundColor3 = Theme.BgCard
-floatBtn.Text = ""
-floatBtn.AutoButtonColor = false
 floatBtn.Visible = false
-floatBtn.ZIndex = 40
+floatBtn.ZIndex = 50
 floatBtn.Parent = screenGui
-addCorner(floatBtn, 18)
+addCorner(floatBtn, 16)
 addStroke(floatBtn, Theme.RedXmas, 2)
 
-local hhText = Instance.new("TextLabel")
-hhText.Text = "HH"
-hhText.Font = Enum.Font.GothamBlack
-hhText.TextSize = 22
-hhText.TextColor3 = Theme.GoldXmas
-hhText.BackgroundTransparency = 1
-hhText.Size = UDim2.new(1, 0, 0, 34)
-hhText.Position = UDim2.new(0, 0, 0, 6)
-hhText.ZIndex = 41
-hhText.Parent = floatBtn
+local hhLbl = Instance.new("TextLabel")
+hhLbl.Text = "HH"
+hhLbl.Font = Enum.Font.GothamBlack
+hhLbl.TextSize = 22
+hhLbl.TextColor3 = Theme.GoldXmas
+hhLbl.BackgroundTransparency = 1
+hhLbl.Size = UDim2.new(1, 0, 0, 32)
+hhLbl.Position = UDim2.new(0, 0, 0, 7)
+hhLbl.ZIndex = 51
+hhLbl.Parent = floatBtn
 
-local helexiaText = Instance.new("TextLabel")
-helexiaText.Text = "Helexia"
-helexiaText.Font = Enum.Font.GothamBold
-helexiaText.TextSize = 11
-helexiaText.TextColor3 = Theme.TextMain
-helexiaText.BackgroundTransparency = 1
-helexiaText.Size = UDim2.new(1, 0, 0, 18)
-helexiaText.Position = UDim2.new(0, 0, 0, 39)
-helexiaText.ZIndex = 41
-helexiaText.Parent = floatBtn
+local hexLbl = Instance.new("TextLabel")
+hexLbl.Text = "Helexia"
+hexLbl.Font = Enum.Font.GothamBold
+hexLbl.TextSize = 11
+hexLbl.TextColor3 = Theme.TextMain
+hexLbl.BackgroundTransparency = 1
+hexLbl.Size = UDim2.new(1, 0, 0, 18)
+hexLbl.Position = UDim2.new(0, 0, 0, 40)
+hexLbl.ZIndex = 51
+hexLbl.Parent = floatBtn
 
 -- ==========================================
--- 3. VENTANA PRINCIPAL DEL MENÚ (ESTILO REFERENCIA)
+-- 3. VENTANA PRINCIPAL DEL MENÚ
 -- ==========================================
-local mainWindow = Instance.new("Frame")
-mainWindow.Name = "MainWindow"
-mainWindow.Size = UDim2.new(0, 560, 0, 330)
-mainWindow.Position = UDim2.new(0.5, -280, 0.5, -165)
-mainWindow.BackgroundColor3 = Theme.BgMain
-mainWindow.Visible = false
-mainWindow.ClipsDescendants = true
-mainWindow.ZIndex = 20
-mainWindow.Parent = screenGui
-addCorner(mainWindow, 14)
-addStroke(mainWindow, Theme.Stroke, 1.5)
+local mainWin = Instance.new("Frame")
+mainWin.Name = "MainMenu"
+mainWin.Size = UDim2.new(0, 540, 0, 315)
+mainWin.Position = UDim2.new(0.5, -270, 0.5, -157)
+mainWin.BackgroundColor3 = Theme.BgMain
+mainWin.Visible = false
+mainWin.ClipsDescendants = true
+mainWin.ZIndex = 30
+mainWin.Parent = screenGui
+addCorner(mainWin, 14)
+addStroke(mainWin, Theme.GoldXmas, 1.5)
 
--- Topbar
 local topBar = Instance.new("Frame")
 topBar.Size = UDim2.new(1, 0, 0, 38)
 topBar.BackgroundColor3 = Theme.BgSidebar
-topBar.ZIndex = 22
-topBar.Parent = mainWindow
-
-local topDot = Instance.new("Frame")
-topDot.Size = UDim2.new(0, 8, 0, 8)
-topDot.Position = UDim2.new(0, 14, 0.5, -4)
-topDot.BackgroundColor3 = Theme.GoldXmas
-topDot.ZIndex = 23
-topDot.Parent = topBar
-addCorner(topDot, 99)
+topBar.ZIndex = 32
+topBar.Parent = mainWin
 
 local winTitle = Instance.new("TextLabel")
 winTitle.Text = "🎄 HELEXIA HUB  V 0.0.2"
@@ -289,30 +259,29 @@ winTitle.TextSize = 13
 winTitle.TextXAlignment = Enum.TextXAlignment.Left
 winTitle.TextColor3 = Theme.TextMain
 winTitle.BackgroundTransparency = 1
-winTitle.Position = UDim2.new(0, 30, 0, 0)
-winTitle.Size = UDim2.new(0.6, 0, 1, 0)
-winTitle.ZIndex = 23
+winTitle.Position = UDim2.new(0, 14, 0, 0)
+winTitle.Size = UDim2.new(0.7, 0, 1, 0)
+winTitle.ZIndex = 33
 winTitle.Parent = topBar
 
-local closeWinBtn = Instance.new("TextButton")
-closeWinBtn.Text = "✕"
-closeWinBtn.Font = Enum.Font.GothamBold
-closeWinBtn.TextSize = 14
-closeWinBtn.TextColor3 = Theme.TextMuted
-closeWinBtn.BackgroundColor3 = Theme.BgItem
-closeWinBtn.Size = UDim2.new(0, 26, 0, 24)
-closeWinBtn.Position = UDim2.new(1, -34, 0.5, -12)
-closeWinBtn.ZIndex = 23
-closeWinBtn.Parent = topBar
-addCorner(closeWinBtn, 6)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Text = "✕"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.TextColor3 = Theme.TextMain
+closeBtn.BackgroundColor3 = Theme.RedXmas
+closeBtn.Size = UDim2.new(0, 28, 0, 24)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -12)
+closeBtn.ZIndex = 33
+closeBtn.Parent = topBar
+addCorner(closeBtn, 6)
 
--- Sidebar izquierda
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 165, 1, -38)
+sidebar.Size = UDim2.new(0, 160, 1, -38)
 sidebar.Position = UDim2.new(0, 0, 0, 38)
 sidebar.BackgroundColor3 = Theme.BgSidebar
-sidebar.ZIndex = 21
-sidebar.Parent = mainWindow
+sidebar.ZIndex = 31
+sidebar.Parent = mainWin
 
 local searchBox = Instance.new("TextBox")
 searchBox.PlaceholderText = "Buscar opciones..."
@@ -323,25 +292,25 @@ searchBox.Font = Enum.Font.Gotham
 searchBox.TextSize = 12
 searchBox.ClearTextOnFocus = false
 searchBox.BackgroundColor3 = Theme.BgCard
-searchBox.Size = UDim2.new(1, -20, 0, 30)
-searchBox.Position = UDim2.new(0, 10, 0, 10)
-searchBox.ZIndex = 22
+searchBox.Size = UDim2.new(1, -18, 0, 30)
+searchBox.Position = UDim2.new(0, 9, 0, 10)
+searchBox.ZIndex = 32
 searchBox.Parent = sidebar
 addCorner(searchBox, 8)
 addStroke(searchBox, Theme.Stroke, 1)
 
-local tabListHolder = Instance.new("ScrollingFrame")
-tabListHolder.Size = UDim2.new(1, -16, 1, -82)
-tabListHolder.Position = UDim2.new(0, 8, 0, 48)
-tabListHolder.BackgroundTransparency = 1
-tabListHolder.ScrollBarThickness = 2
-tabListHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
-tabListHolder.ZIndex = 22
-tabListHolder.Parent = sidebar
+local tabHolder = Instance.new("ScrollingFrame")
+tabHolder.Size = UDim2.new(1, -14, 1, -80)
+tabHolder.Position = UDim2.new(0, 7, 0, 48)
+tabHolder.BackgroundTransparency = 1
+tabHolder.ScrollBarThickness = 2
+tabHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
+tabHolder.ZIndex = 32
+tabHolder.Parent = sidebar
 
 local tabLayout = Instance.new("UIListLayout")
 tabLayout.Padding = UDim.new(0, 6)
-tabLayout.Parent = tabListHolder
+tabLayout.Parent = tabHolder
 
 local sideFooter = Instance.new("TextLabel")
 sideFooter.Text = "V 0.0.2 • Hecho por Polot"
@@ -350,385 +319,354 @@ sideFooter.TextSize = 10
 sideFooter.TextXAlignment = Enum.TextXAlignment.Left
 sideFooter.TextColor3 = Theme.TextMuted
 sideFooter.BackgroundTransparency = 1
-sideFooter.Position = UDim2.new(0, 12, 1, -24)
-sideFooter.Size = UDim2.new(1, -20, 0, 18)
-sideFooter.ZIndex = 22
+sideFooter.Position = UDim2.new(0, 10, 1, -24)
+sideFooter.Size = UDim2.new(1, -16, 0, 18)
+sideFooter.ZIndex = 32
 sideFooter.Parent = sidebar
 
--- Área de contenido derecha
 local contentArea = Instance.new("Frame")
-contentArea.Size = UDim2.new(1, -165, 1, -38)
-contentArea.Position = UDim2.new(0, 165, 0, 38)
+contentArea.Size = UDim2.new(1, -160, 1, -38)
+contentArea.Position = UDim2.new(0, 160, 0, 38)
 contentArea.BackgroundColor3 = Theme.BgMain
-contentArea.ZIndex = 21
-contentArea.Parent = mainWindow
+contentArea.ZIndex = 31
+contentArea.Parent = mainWin
 
 local pages = {}
-local tabButtons = {}
+local tabBtns = {}
 
 local function createPage(name)
-	local page = Instance.new("ScrollingFrame")
-	page.Name = name .. "_Page"
-	page.Size = UDim2.new(1, -24, 1, -16)
-	page.Position = UDim2.new(0, 12, 0, 8)
-	page.BackgroundTransparency = 1
-	page.ScrollBarThickness = 3
-	page.Visible = false
-	page.CanvasSize = UDim2.new(0, 0, 0, 420)
-	page.ZIndex = 22
-	page.Parent = contentArea
+	local p = Instance.new("ScrollingFrame")
+	p.Name = name .. "_Page"
+	p.Size = UDim2.new(1, -22, 1, -14)
+	p.Position = UDim2.new(0, 11, 0, 7)
+	p.BackgroundTransparency = 1
+	p.ScrollBarThickness = 3
+	p.Visible = false
+	p.CanvasSize = UDim2.new(0, 0, 0, 380)
+	p.ZIndex = 32
+	p.Parent = contentArea
 
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 10)
-	layout.Parent = page
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 8)
+	l.Parent = p
 
-	pages[name] = page
-	return page
+	pages[name] = p
+	return p
 end
 
-local function selectTab(tabName)
-	for name, page in pairs(pages) do
-		page.Visible = (name == tabName)
+local function selectTab(name)
+	for n, p in pairs(pages) do
+		p.Visible = (n == name)
 	end
-	for name, btn in pairs(tabButtons) do
-		local active = (name == tabName)
-		btn.BackgroundColor3 = active and Theme.BgItem or Theme.BgSidebar
-		btn.TextColor3 = active and Theme.TextMain or Theme.TextMuted
+	for n, b in pairs(tabBtns) do
+		local active = (n == name)
+		b.BackgroundColor3 = active and Theme.BgItem or Theme.BgSidebar
+		b.TextColor3 = active and Theme.TextMain or Theme.TextMuted
 	end
 end
 
-local function addTab(icon, labelText)
-	local btn = Instance.new("TextButton")
-	btn.Text = "  " .. icon .. "   " .. labelText
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.TextXAlignment = Enum.TextXAlignment.Left
-	btn.TextColor3 = Theme.TextMuted
-	btn.BackgroundColor3 = Theme.BgSidebar
-	btn.Size = UDim2.new(1, 0, 0, 34)
-	btn.ZIndex = 23
-	btn.Parent = tabListHolder
-	addCorner(btn, 8)
+local function addTab(icon, name)
+	local b = Instance.new("TextButton")
+	b.Text = "  " .. icon .. "  " .. name
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 12
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	b.TextColor3 = Theme.TextMuted
+	b.BackgroundColor3 = Theme.BgSidebar
+	b.Size = UDim2.new(1, 0, 0, 34)
+	b.ZIndex = 33
+	b.Parent = tabHolder
+	addCorner(b, 8)
 
-	tabButtons[labelText] = btn
-	local page = createPage(labelText)
+	tabBtns[name] = b
+	local p = createPage(name)
 
-	btn.MouseButton1Click:Connect(function()
-		selectTab(labelText)
+	b.MouseButton1Click:Connect(function()
+		selectTab(name)
 	end)
 
-	tabListHolder.CanvasSize = UDim2.new(0, 0, 0, tabLayout.AbsoluteContentSize.Y + 10)
-	return page
+	tabHolder.CanvasSize = UDim2.new(0, 0, 0, tabLayout.AbsoluteContentSize.Y + 8)
+	return p
 end
 
--- Helper para agregar botones/toggles dentro de cualquier pestaña
-local function addOptionButton(page, titleText, descText, callback)
+local function addToggle(page, title, desc, cb)
 	local card = Instance.new("Frame")
-	card.Name = titleText
-	card.Size = UDim2.new(1, -6, 0, 52)
+	card.Name = title
+	card.Size = UDim2.new(1, -4, 0, 50)
 	card.BackgroundColor3 = Theme.BgCard
-	card.ZIndex = 23
+	card.ZIndex = 33
 	card.Parent = page
 	addCorner(card, 10)
 	addStroke(card, Theme.Stroke, 1)
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Text = titleText
-	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 13
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.TextColor3 = Theme.TextMain
-	lbl.BackgroundTransparency = 1
-	lbl.Position = UDim2.new(0, 12, 0, 6)
-	lbl.Size = UDim2.new(0.65, 0, 0, 20)
-	lbl.ZIndex = 24
-	lbl.Parent = card
+	local l1 = Instance.new("TextLabel")
+	l1.Text = title
+	l1.Font = Enum.Font.GothamBold
+	l1.TextSize = 12
+	l1.TextXAlignment = Enum.TextXAlignment.Left
+	l1.TextColor3 = Theme.TextMain
+	l1.BackgroundTransparency = 1
+	l1.Position = UDim2.new(0, 12, 0, 6)
+	l1.Size = UDim2.new(0.65, 0, 0, 18)
+	l1.ZIndex = 34
+	l1.Parent = card
 
-	local sub = Instance.new("TextLabel")
-	sub.Text = descText
-	sub.Font = Enum.Font.Gotham
-	sub.TextSize = 11
-	sub.TextXAlignment = Enum.TextXAlignment.Left
-	sub.TextColor3 = Theme.TextMuted
-	sub.BackgroundTransparency = 1
-	sub.Position = UDim2.new(0, 12, 0, 26)
-	sub.Size = UDim2.new(0.65, 0, 0, 18)
-	sub.ZIndex = 24
-	sub.Parent = card
+	local l2 = Instance.new("TextLabel")
+	l2.Text = desc
+	l2.Font = Enum.Font.Gotham
+	l2.TextSize = 10
+	l2.TextXAlignment = Enum.TextXAlignment.Left
+	l2.TextColor3 = Theme.TextMuted
+	l2.BackgroundTransparency = 1
+	l2.Position = UDim2.new(0, 12, 0, 25)
+	l2.Size = UDim2.new(0.65, 0, 0, 16)
+	l2.ZIndex = 34
+	l2.Parent = card
 
-	local actBtn = Instance.new("TextButton")
-	actBtn.Text = "Activar"
-	actBtn.Font = Enum.Font.GothamBold
-	actBtn.TextSize = 12
-	actBtn.TextColor3 = Theme.TextMain
-	actBtn.BackgroundColor3 = Theme.GreenXmas
-	actBtn.Size = UDim2.new(0, 82, 0, 30)
-	actBtn.Position = UDim2.new(1, -94, 0.5, -15)
-	actBtn.ZIndex = 24
-	actBtn.Parent = card
-	addCorner(actBtn, 8)
+	local btn = Instance.new("TextButton")
+	btn.Text = "Activar"
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = Theme.TextMain
+	btn.BackgroundColor3 = Theme.GreenXmas
+	btn.Size = UDim2.new(0, 80, 0, 28)
+	btn.Position = UDim2.new(1, -92, 0.5, -14)
+	btn.ZIndex = 34
+	btn.Parent = card
+	addCorner(btn, 8)
 
-	local state = false
-	actBtn.MouseButton1Click:Connect(function()
-		state = not state
-		actBtn.Text = state and "Activo" or "Activar"
-		actBtn.BackgroundColor3 = state and Theme.RedXmas or Theme.GreenXmas
-		if callback then
-			callback(state)
+	local on = false
+	btn.MouseButton1Click:Connect(function()
+		on = not on
+		btn.Text = on and "Activo" or "Activar"
+		btn.BackgroundColor3 = on and Theme.RedXmas or Theme.GreenXmas
+		if cb then
+			pcall(cb, on)
 		end
 	end)
 end
 
--- Pestañas
 local inicioPage = addTab("🏠", "Inicio")
 local jugadorPage = addTab("👤", "Jugador")
 local mundoPage = addTab("❄️", "Mundo")
 
--- ==========================================
--- CONTENIDO DE "INICIO" (ESTILO REFERENCIA)
--- ==========================================
-local headerTitle = Instance.new("TextLabel")
-headerTitle.Text = "Inicio"
-headerTitle.Font = Enum.Font.GothamBlack
-headerTitle.TextSize = 18
-headerTitle.TextXAlignment = Enum.TextXAlignment.Left
-headerTitle.TextColor3 = Theme.TextMain
-headerTitle.BackgroundTransparency = 1
-headerTitle.Size = UDim2.new(1, 0, 0, 24)
-headerTitle.ZIndex = 23
-headerTitle.Parent = inicioPage
+-- Inicio: Perfil + Stats + Discord
+local hTitle = Instance.new("TextLabel")
+hTitle.Text = "Inicio"
+hTitle.Font = Enum.Font.GothamBlack
+hTitle.TextSize = 17
+hTitle.TextXAlignment = Enum.TextXAlignment.Left
+hTitle.TextColor3 = Theme.TextMain
+hTitle.BackgroundTransparency = 1
+hTitle.Size = UDim2.new(1, 0, 0, 22)
+hTitle.ZIndex = 33
+hTitle.Parent = inicioPage
 
-local headerSub = Instance.new("TextLabel")
-headerSub.Text = "Resumen y estado del servidor • Helexia Hub V 0.0.2"
-headerSub.Font = Enum.Font.Gotham
-headerSub.TextSize = 11
-headerSub.TextXAlignment = Enum.TextXAlignment.Left
-headerSub.TextColor3 = Theme.TextMuted
-headerSub.BackgroundTransparency = 1
-headerSub.Size = UDim2.new(1, 0, 0, 16)
-headerSub.ZIndex = 23
-headerSub.Parent = inicioPage
+local profCard = Instance.new("Frame")
+profCard.Size = UDim2.new(1, -4, 0, 76)
+profCard.BackgroundColor3 = Theme.BgCard
+profCard.ZIndex = 33
+profCard.Parent = inicioPage
+addCorner(profCard, 10)
+addStroke(profCard, Theme.GoldXmas, 1)
 
--- Tarjeta de perfil del jugador
-local profileCard = Instance.new("Frame")
-profileCard.Size = UDim2.new(1, -6, 0, 82)
-profileCard.BackgroundColor3 = Theme.BgCard
-profileCard.ZIndex = 23
-profileCard.Parent = inicioPage
-addCorner(profileCard, 10)
-addStroke(profileCard, Theme.GoldXmas, 1)
-
-local avatarImg = Instance.new("ImageLabel")
-avatarImg.Size = UDim2.new(0, 58, 0, 58)
-avatarImg.Position = UDim2.new(0, 12, 0.5, -29)
-avatarImg.BackgroundColor3 = Theme.BgItem
-avatarImg.ZIndex = 24
-avatarImg.Parent = profileCard
-addCorner(avatarImg, 12)
+local avatar = Instance.new("ImageLabel")
+avatar.Size = UDim2.new(0, 54, 0, 54)
+avatar.Position = UDim2.new(0, 10, 0.5, -27)
+avatar.BackgroundColor3 = Theme.BgItem
+avatar.ZIndex = 34
+avatar.Parent = profCard
+addCorner(avatar, 10)
 
 task.spawn(function()
-	local ok, content = pcall(function()
+	local ok, url = pcall(function()
 		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
 	end)
-	if ok and content then
-		avatarImg.Image = content
+	if ok and url and avatar.Parent then
+		avatar.Image = url
 	end
 end)
 
-local displayNameLbl = Instance.new("TextLabel")
-displayNameLbl.Text = player.DisplayName
-displayNameLbl.Font = Enum.Font.GothamBold
-displayNameLbl.TextSize = 15
-displayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
-displayNameLbl.TextColor3 = Theme.TextMain
-displayNameLbl.BackgroundTransparency = 1
-displayNameLbl.Position = UDim2.new(0, 80, 0, 14)
-displayNameLbl.Size = UDim2.new(1, -92, 0, 22)
-displayNameLbl.ZIndex = 24
-displayNameLbl.Parent = profileCard
+local dName = Instance.new("TextLabel")
+dName.Text = player.DisplayName
+dName.Font = Enum.Font.GothamBold
+dName.TextSize = 14
+dName.TextXAlignment = Enum.TextXAlignment.Left
+dName.TextColor3 = Theme.TextMain
+dName.BackgroundTransparency = 1
+dName.Position = UDim2.new(0, 74, 0, 13)
+dName.Size = UDim2.new(1, -84, 0, 20)
+dName.ZIndex = 34
+dName.Parent = profCard
 
-local userNameLbl = Instance.new("TextLabel")
-userNameLbl.Text = "@" .. player.Name .. "  •  🎄 Navidad V 0.0.2"
-userNameLbl.Font = Enum.Font.GothamMedium
-userNameLbl.TextSize = 11
-userNameLbl.TextXAlignment = Enum.TextXAlignment.Left
-userNameLbl.TextColor3 = Theme.GreenXmas
-userNameLbl.BackgroundTransparency = 1
-userNameLbl.Position = UDim2.new(0, 80, 0, 38)
-userNameLbl.Size = UDim2.new(1, -92, 0, 18)
-userNameLbl.ZIndex = 24
-userNameLbl.Parent = profileCard
+local uName = Instance.new("TextLabel")
+uName.Text = "@" .. player.Name .. " • Navidad V 0.0.2"
+uName.Font = Enum.Font.GothamMedium
+uName.TextSize = 11
+uName.TextXAlignment = Enum.TextXAlignment.Left
+uName.TextColor3 = Theme.GreenXmas
+uName.BackgroundTransparency = 1
+uName.Position = UDim2.new(0, 74, 0, 36)
+uName.Size = UDim2.new(1, -84, 0, 18)
+uName.ZIndex = 34
+uName.Parent = profCard
 
--- Fila de métricas (FPS, PING, JUGADORES, SESIÓN)
-local statsRow = Instance.new("Frame")
-statsRow.Size = UDim2.new(1, -6, 0, 62)
-statsRow.BackgroundTransparency = 1
-statsRow.ZIndex = 23
-statsRow.Parent = inicioPage
+local statsFrame = Instance.new("Frame")
+statsFrame.Size = UDim2.new(1, -4, 0, 58)
+statsFrame.BackgroundTransparency = 1
+statsFrame.ZIndex = 33
+statsFrame.Parent = inicioPage
 
 local grid = Instance.new("UIGridLayout")
 grid.CellSize = UDim2.new(0.242, 0, 1, 0)
 grid.CellPadding = UDim2.new(0.01, 0, 0, 0)
-grid.Parent = statsRow
+grid.Parent = statsFrame
 
-local function createStatBox(label)
-	local box = Instance.new("Frame")
-	box.BackgroundColor3 = Theme.BgCard
-	box.ZIndex = 24
-	box.Parent = statsRow
-	addCorner(box, 8)
-	addStroke(box, Theme.Stroke, 1)
+local function makeStat(cap)
+	local f = Instance.new("Frame")
+	f.BackgroundColor3 = Theme.BgCard
+	f.ZIndex = 34
+	f.Parent = statsFrame
+	addCorner(f, 8)
+	addStroke(f, Theme.Stroke, 1)
 
-	local valLbl = Instance.new("TextLabel")
-	valLbl.Text = "--"
-	valLbl.Font = Enum.Font.GothamBold
-	valLbl.TextSize = 14
-	valLbl.TextColor3 = Theme.TextMain
-	valLbl.BackgroundTransparency = 1
-	valLbl.Position = UDim2.new(0, 0, 0, 10)
-	valLbl.Size = UDim2.new(1, 0, 0, 22)
-	valLbl.ZIndex = 25
-	valLbl.Parent = box
+	local v = Instance.new("TextLabel")
+	v.Text = "--"
+	v.Font = Enum.Font.GothamBold
+	v.TextSize = 13
+	v.TextColor3 = Theme.TextMain
+	v.BackgroundTransparency = 1
+	v.Position = UDim2.new(0, 0, 0, 9)
+	v.Size = UDim2.new(1, 0, 0, 20)
+	v.ZIndex = 35
+	v.Parent = f
 
-	local capLbl = Instance.new("TextLabel")
-	capLbl.Text = label
-	capLbl.Font = Enum.Font.GothamBold
-	capLbl.TextSize = 9
-	capLbl.TextColor3 = Theme.TextMuted
-	capLbl.BackgroundTransparency = 1
-	capLbl.Position = UDim2.new(0, 0, 0, 34)
-	capLbl.Size = UDim2.new(1, 0, 0, 16)
-	capLbl.ZIndex = 25
-	capLbl.Parent = box
-
-	return valLbl
+	local c = Instance.new("TextLabel")
+	c.Text = cap
+	c.Font = Enum.Font.GothamBold
+	c.TextSize = 9
+	c.TextColor3 = Theme.TextMuted
+	c.BackgroundTransparency = 1
+	c.Position = UDim2.new(0, 0, 0, 32)
+	c.Size = UDim2.new(1, 0, 0, 15)
+	c.ZIndex = 35
+	c.Parent = f
+	return v
 end
 
-local fpsVal = createStatBox("FPS")
-local pingVal = createStatBox("PING")
-local playersVal = createStatBox("JUGADORES")
-local sessionVal = createStatBox("SESIÓN")
+local fpsLbl = makeStat("FPS")
+local pingLbl = makeStat("PING")
+local plrLbl = makeStat("JUGADORES")
+local sesLbl = makeStat("SESIÓN")
 
--- Botón copiar enlace de Discord
-local discordBtn = Instance.new("TextButton")
-discordBtn.Text = "📋  Copiar enlace del Discord"
-discordBtn.Font = Enum.Font.GothamBold
-discordBtn.TextSize = 12
-discordBtn.TextColor3 = Theme.TextMain
-discordBtn.BackgroundColor3 = Theme.BgCard
-discordBtn.Size = UDim2.new(1, -6, 0, 38)
-discordBtn.ZIndex = 24
-discordBtn.Parent = inicioPage
-addCorner(discordBtn, 10)
-addStroke(discordBtn, Theme.Stroke, 1)
+local discBtn = Instance.new("TextButton")
+discBtn.Text = "📋  Copiar enlace del Discord"
+discBtn.Font = Enum.Font.GothamBold
+discBtn.TextSize = 12
+discBtn.TextColor3 = Theme.TextMain
+discBtn.BackgroundColor3 = Theme.BgCard
+discBtn.Size = UDim2.new(1, -4, 0, 36)
+discBtn.ZIndex = 34
+discBtn.Parent = inicioPage
+addCorner(discBtn, 10)
+addStroke(discBtn, Theme.Stroke, 1)
 
-discordBtn.MouseButton1Click:Connect(function()
+discBtn.MouseButton1Click:Connect(function()
 	if setclipboard then
 		setclipboard(DISCORD_INVITE)
-		discordBtn.Text = "✅  Enlace copiado al portapapeles"
-		task.wait(2)
-		discordBtn.Text = "📋  Copiar enlace del Discord"
+		discBtn.Text = "✅  Enlace copiado"
 	else
-		discordBtn.Text = "⚠️  Portapapeles no soportado aquí"
-		task.wait(2)
-		discordBtn.Text = "📋  Copiar enlace del Discord"
+		discBtn.Text = "⚠️  No compatible en este ejecutor"
+	end
+	task.wait(1.8)
+	if discBtn.Parent then
+		discBtn.Text = "📋  Copiar enlace del Discord"
 	end
 end)
 
--- ==========================================
--- CONTENIDO DE "JUGADOR" Y "MUNDO"
--- ==========================================
-addOptionButton(jugadorPage, "Velocidad Extra (Navidad)", "Aumenta WalkSpeed de forma segura", function(enabled)
+addToggle(jugadorPage, "Velocidad Extra", "Aumenta WalkSpeed a 28", function(on)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
-		hum.WalkSpeed = enabled and 28 or 16
+		hum.WalkSpeed = on and 28 or 16
 	end
 end)
 
-addOptionButton(jugadorPage, "Salto Alto", "Aumenta JumpPower / JumpHeight", function(enabled)
+addToggle(jugadorPage, "Salto Alto", "Aumenta JumpPower a 80", function(on)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.UseJumpPower = true
-		hum.JumpPower = enabled and 80 or 50
+		hum.JumpPower = on and 80 or 50
 	end
 end)
 
-addOptionButton(mundoPage, "Clima Nevado Local", "Cambia la iluminación a un tono invernal", function(enabled)
-	local lighting = game:GetService("Lighting")
-	lighting.FogEnd = enabled and 350 or 100000
-	lighting.FogColor = enabled and Color3.fromRGB(215, 235, 255) or Color3.fromRGB(255, 255, 255)
+addToggle(mundoPage, "Niebla Invernal", "Agrega niebla navideña local", function(on)
+	local l = game:GetService("Lighting")
+	l.FogEnd = on and 350 or 100000
+	l.FogColor = on and Color3.fromRGB(215, 235, 255) or Color3.fromRGB(255, 255, 255)
 end)
 
--- Buscador funcional
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local query = string.lower(searchBox.Text)
-	for _, page in pairs(pages) do
-		for _, child in ipairs(page:GetChildren()) do
-			if child:IsA("Frame") and child.Name ~= "" and child ~= profileCard and child ~= statsRow then
-				child.Visible = (query == "" or string.find(string.lower(child.Name), query, 1, true) ~= nil)
+	local q = string.lower(searchBox.Text)
+	for _, p in pairs(pages) do
+		for _, child in ipairs(p:GetChildren()) do
+			if child:IsA("Frame") and child.Name ~= "" and child ~= profCard and child ~= statsFrame then
+				child.Visible = (q == "" or string.find(string.lower(child.Name), q, 1, true) ~= nil)
 			end
 		end
 	end
 end)
 
--- Actualizar métricas en tiempo real
-local startTime = os.clock()
-local frameCount = 0
-local lastFpsTick = os.clock()
-
-RunService.RenderStepped:Connect(function()
-	frameCount += 1
-	local now = os.clock()
-	if now - lastFpsTick >= 0.5 then
-		fpsVal.Text = tostring(math.round(frameCount / (now - lastFpsTick)))
-		frameCount = 0
-		lastFpsTick = now
-
-		local pingStat = Stats.Network.ServerStatsItem:FindFirstChild("Data Ping")
-		if pingStat then
-			pingVal.Text = tostring(math.round(pingStat:GetValue())) .. " ms"
-		else
-			pingVal.Text = "N/A"
+-- Stats en loop separado (no bloquea nada)
+task.spawn(function()
+	local t0 = os.clock()
+	while screenGui.Parent do
+		local dt = RunService.RenderStepped:Wait()
+		if dt > 0 then
+			fpsLbl.Text = tostring(math.clamp(math.round(1 / dt), 1, 240))
 		end
-
-		playersVal.Text = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers)
-
-		local elapsed = math.floor(now - startTime)
-		local mins = math.floor(elapsed / 60)
-		local secs = elapsed % 60
-		sessionVal.Text = string.format("%02d:%02d", mins, secs)
+		local pingItem = Stats.Network.ServerStatsItem:FindFirstChild("Data Ping")
+		pingLbl.Text = pingItem and (tostring(math.round(pingItem:GetValue())) .. " ms") or "N/A"
+		plrLbl.Text = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers)
+		local sec = math.floor(os.clock() - t0)
+		sesLbl.Text = string.format("%02d:%02d", math.floor(sec / 60), sec % 60)
+		task.wait(0.5)
 	end
 end)
 
--- Hacer arrastrables el botón flotante (con clic para abrir/cerrar menú) y la ventana
 makeDraggable(floatBtn, floatBtn, function()
-	mainWindow.Visible = not mainWindow.Visible
+	mainWin.Visible = not mainWin.Visible
 end)
 
-makeDraggable(topBar, mainWindow, nil)
+makeDraggable(topBar, mainWin, nil)
 
-closeWinBtn.MouseButton1Click:Connect(function()
-	mainWindow.Visible = false
+closeBtn.MouseButton1Click:Connect(function()
+	mainWin.Visible = false
 end)
 
 selectTab("Inicio")
 
 -- ==========================================
--- EJECUTAR ANIMACIÓN DE 5 SEGUNDOS
+-- ANIMACIÓN GARANTIZADA DE 5 SEGUNDOS
 -- ==========================================
-local barTween = TweenService:Create(progressFill, TweenInfo.new(5, Enum.EasingStyle.Linear), {
-	Size = UDim2.new(1, 0, 1, 0),
-})
-barTween:Play()
+task.spawn(function()
+	local duration = 5
+	local startT = os.clock()
 
-task.delay(5, function()
-	snowActive = false
-	local outTween = TweenService:Create(introCard, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		Size = UDim2.new(0, 10, 0, 10),
-		Position = UDim2.new(0.5, -5, 0.5, -5),
-	})
-	outTween:Play()
-	outTween.Completed:Wait()
+	while true do
+		local elapsed = os.clock() - startT
+		local alpha = math.clamp(elapsed / duration, 0, 1)
+		local pct = math.floor(alpha * 100)
+
+		barFill.Size = UDim2.new(alpha, 0, 1, 0)
+		statusLbl.Text = "Cargando... " .. tostring(pct) .. "%"
+
+		if alpha >= 1 then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+
+	introCard.Visible = false
 	introCard:Destroy()
 	floatBtn.Visible = true
 end)
