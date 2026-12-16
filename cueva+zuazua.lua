@@ -538,7 +538,7 @@ local function triggerManualSombrero()
 	end
 end
 
--- ================= REACH NATIVO CON FIRETOUCHINTEREST (SIN PATEAR POR TOCAR PANTALLA) =================
+-- ================= REACH NATIVO CON MISMA MEDIDA EN RADIO Y ALTURA =================
 local hasFireTouch = (typeof(firetouchinterest) == "function")
 
 local function getFootPosition(char, root)
@@ -551,25 +551,24 @@ local function getFootPosition(char, root)
 	return root.Position - Vector3.new(0, 2.7, 0)
 end
 
-local function getReachFlatHeight()
-	return math.clamp(state.reachVal * 0.25, 0.8, 6)
+-- La altura usa exactamente el mismo valor configurado en Reach / Hitbox
+local function getReachValue()
+	return state.reachVal
 end
 
 local function isBallInsideReach(ballPos, char, root)
 	if not state.hitboxEnabled then
 		return (ballPos - root.Position).Magnitude <= 5
 	end
+	local reachSize = getReachValue()
 	local footPos = getFootPosition(char, root)
-	local radius = state.reachVal
 	local dx = ballPos.X - footPos.X
 	local dz = ballPos.Z - footPos.Z
 	local horizDistSq = (dx * dx) + (dz * dz)
-	local vertDist = math.abs(ballPos.Y - root.Position.Y)
-	local maxVert = math.max(getReachFlatHeight() * 1.4, 5.5)
-	return horizDistSq <= (radius * radius) and vertDist <= maxVert
+	local vertDist = math.abs(ballPos.Y - footPos.Y)
+	return horizDistSq <= (reachSize * reachSize) and vertDist <= reachSize
 end
 
--- Dispara el .Touched real de las partes del personaje con el balón TPS cuando usas tu Tool
 local function triggerNativeToolTouchOnBall(char, ball)
 	if not hasFireTouch then return end
 	local partsToTouch = {
@@ -1171,7 +1170,7 @@ createToggleCard(
 createToggleCard(
 	pHitbox,
 	"Activar Reach / Hitbox",
-	"Amplía la hitbox real hacia el TPS solo al usar Shoot, Pase, GK, Cabesita o Tackle",
+	"Funciona con tus tools usando el mismo valor de Reach / Hitbox en radio y altura",
 	false,
 	function(enabled)
 		state.hitboxEnabled = enabled
@@ -1182,7 +1181,7 @@ createToggleCard(
 createEditableCircleSlider100(
 	pHitbox,
 	"Reach / Hitbox",
-	"Tamaño del disco redondo y plano en tus pies y tools (1 - 100, inicial: 7)",
+	"Misma medida para radio y altura de la Reach / Hitbox (1 - 100, inicial: 7)",
 	7,
 	function(val)
 		state.reachVal = val
@@ -1192,7 +1191,7 @@ createEditableCircleSlider100(
 createToggleCard(
 	pHitbox,
 	"Visualizar La Reach",
-	"Muestra el disco redondo y plano debajo de tus pies (solo tú lo ves)",
+	"Muestra el disco redondo y plano debajo de tus pies (no afecta la hitbox)",
 	false,
 	function(enabled)
 		state.showReach = enabled
@@ -1446,8 +1445,8 @@ RunService.Heartbeat:Connect(function()
 
 	if state.showReach then
 		reachVisualizer.Parent = camera
-		local diam = state.reachVal * 2
-		reachVisualizer.Size = Vector3.new(getReachFlatHeight(), diam, diam)
+		local diam = getReachValue() * 2
+		reachVisualizer.Size = Vector3.new(getReachValue(), diam, diam)
 		reachVisualizer.CFrame = CFrame.new(footPos) * CFrame.Angles(0, 0, math.rad(90))
 	else
 		reachVisualizer.Parent = nil
@@ -1457,7 +1456,6 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
-	-- Detecta si la tool equipada (Shoot, Pase, GK, Cabesita, Tackle) está ejecutando su golpe/acción
 	local equippedTool = getEquippedTool()
 	local isToolActiveAction = false
 	if ToolManagment and ToolManagment.GetUsing then
@@ -1465,12 +1463,11 @@ RunService.Heartbeat:Connect(function()
 		isToolActiveAction = ok and using == true
 	end
 	if hum and hum.PlatformStand then
-		isToolActiveAction = true -- SlideTackle activo
+		isToolActiveAction = true
 	end
 
 	for ball in pairs(tpsBalls) do
 		if ball and ball.Parent and isBallInsideReach(ball.Position, char, root) then
-			-- Reach nativo: solo dispara .Touched de las extremidades cuando la Tool está en acción
 			if state.hitboxEnabled and equippedTool and isToolActiveAction and (now - lastNativeTouchTick >= 0.04) then
 				lastNativeTouchTick = now
 				claimBallOwner(ball)
