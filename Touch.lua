@@ -1,10 +1,11 @@
 -- ==========================================
 -- HELEXIA HUB V 0.0.2 - Hecho por Polot
--- Fix carga 5s + Touch estable en Delta
+-- Sin "Cargando... 0%" + Curvas TPS / Touch en Jugador
 -- ==========================================
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 local Stats = game:GetService("Stats")
 
 local player = Players.LocalPlayer
@@ -47,7 +48,6 @@ local function addStroke(inst, col, th)
 	return s
 end
 
--- Arrastre táctil seguro (Touch + Mouse)
 local function makeDraggable(handle, target, onTap)
 	local activeInput = nil
 	local startPosScreen = Vector2.zero
@@ -103,12 +103,12 @@ screenGui.DisplayOrder = 999
 screenGui.Parent = playerGui
 
 -- ==========================================
--- 1. TARJETA NAVIDEÑA DE 5 SEGUNDOS (NO TAPA TODA LA PANTALLA)
+-- 1. TARJETA NAVIDEÑA LIMPIA DE 5 SEGUNDOS
 -- ==========================================
 local introCard = Instance.new("Frame")
 introCard.Name = "IntroCard"
-introCard.Size = UDim2.new(0, 320, 0, 185)
-introCard.Position = UDim2.new(0.5, -160, 0.5, -92)
+introCard.Size = UDim2.new(0, 320, 0, 175)
+introCard.Position = UDim2.new(0.5, -160, 0.5, -87)
 introCard.BackgroundColor3 = Theme.BgMain
 introCard.ClipsDescendants = true
 introCard.ZIndex = 60
@@ -136,22 +136,22 @@ lightsText.Parent = introCard
 local titleLbl = Instance.new("TextLabel")
 titleLbl.Text = "🎄 Helexia Hub 🎄"
 titleLbl.Font = Enum.Font.GothamBlack
-titleLbl.TextSize = 23
+titleLbl.TextSize = 24
 titleLbl.TextColor3 = Theme.TextMain
 titleLbl.BackgroundTransparency = 1
-titleLbl.Position = UDim2.new(0, 12, 0, 30)
-titleLbl.Size = UDim2.new(1, -24, 0, 30)
+titleLbl.Position = UDim2.new(0, 12, 0, 32)
+titleLbl.Size = UDim2.new(1, -24, 0, 32)
 titleLbl.ZIndex = 63
 titleLbl.Parent = introCard
 
 local verLbl = Instance.new("TextLabel")
 verLbl.Text = "V 0.0.2"
 verLbl.Font = Enum.Font.GothamBold
-verLbl.TextSize = 15
+verLbl.TextSize = 16
 verLbl.TextColor3 = Theme.GoldXmas
 verLbl.BackgroundTransparency = 1
-verLbl.Position = UDim2.new(0, 12, 0, 62)
-verLbl.Size = UDim2.new(1, -24, 0, 22)
+verLbl.Position = UDim2.new(0, 12, 0, 66)
+verLbl.Size = UDim2.new(1, -24, 0, 24)
 verLbl.ZIndex = 63
 verLbl.Parent = introCard
 
@@ -161,14 +161,14 @@ authLbl.Font = Enum.Font.GothamMedium
 authLbl.TextSize = 13
 authLbl.TextColor3 = Theme.IceBlue
 authLbl.BackgroundTransparency = 1
-authLbl.Position = UDim2.new(0, 12, 0, 86)
+authLbl.Position = UDim2.new(0, 12, 0, 92)
 authLbl.Size = UDim2.new(1, -24, 0, 20)
 authLbl.ZIndex = 63
 authLbl.Parent = introCard
 
 local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -32, 0, 18)
-barBg.Position = UDim2.new(0, 16, 1, -54)
+barBg.Size = UDim2.new(1, -32, 0, 14)
+barBg.Position = UDim2.new(0, 16, 1, -30)
 barBg.BackgroundColor3 = Theme.BgSidebar
 barBg.ClipsDescendants = true
 barBg.ZIndex = 63
@@ -179,21 +179,10 @@ addStroke(barBg, Theme.GoldXmas, 1)
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.new(0, 0, 1, 0)
 barFill.Position = UDim2.new(0, 0, 0, 0)
-barFill.BackgroundColor3 = Theme.GreenXmas
+barFill.BackgroundColor3 = Theme.RedXmas
 barFill.BorderSizePixel = 0
 barFill.ZIndex = 64
 barFill.Parent = barBg
-
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Text = "Cargando... 0%"
-statusLbl.Font = Enum.Font.GothamBold
-statusLbl.TextSize = 12
-statusLbl.TextColor3 = Theme.TextMain
-statusLbl.BackgroundTransparency = 1
-statusLbl.Position = UDim2.new(0, 16, 1, -30)
-statusLbl.Size = UDim2.new(1, -32, 0, 20)
-statusLbl.ZIndex = 65
-statusLbl.Parent = introCard
 
 -- ==========================================
 -- 2. BOTÓN FLOTANTE ("HH" / "Helexia")
@@ -342,7 +331,7 @@ local function createPage(name)
 	p.BackgroundTransparency = 1
 	p.ScrollBarThickness = 3
 	p.Visible = false
-	p.CanvasSize = UDim2.new(0, 0, 0, 380)
+	p.CanvasSize = UDim2.new(0, 0, 0, 420)
 	p.ZIndex = 32
 	p.Parent = contentArea
 
@@ -584,6 +573,187 @@ discBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
+-- ==========================================
+-- JUGADOR: CURVAS PARA EL BALÓN (TPS / TOUCH)
+-- ==========================================
+local curveEnabled = false
+local curveModes = { "Derecha (Curva)", "Izquierda (Curva)", "Fuerte (Spin)" }
+local curveModeIndex = 1
+local touchedCooldown = {}
+
+local function isLikelyBall(part)
+	if not part or not part:IsA("BasePart") or part.Anchored then
+		return false
+	end
+	local n = string.lower(part.Name)
+	if string.find(n, "ball") or string.find(n, "balon") or string.find(n, "balón") or string.find(n, "football") or string.find(n, "soccer") or string.find(n, "tps") then
+		return true
+	end
+	if part:GetAttribute("IsBall") or part:GetAttribute("Ball") then
+		return true
+	end
+	local parent = part.Parent
+	if parent then
+		local pn = string.lower(parent.Name)
+		if string.find(pn, "ball") or string.find(pn, "balon") or string.find(pn, "balón") or string.find(pn, "football") or string.find(pn, "soccer") then
+			return true
+		end
+	end
+	return false
+end
+
+local function applyCurveToBall(ballPart)
+	if not curveEnabled or not ballPart or not ballPart:IsA("BasePart") then
+		return
+	end
+	if touchedCooldown[ballPart] and (os.clock() - touchedCooldown[ballPart]) < 0.25 then
+		return
+	end
+	touchedCooldown[ballPart] = os.clock()
+
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+
+	local mode = curveModes[curveModeIndex]
+	local spinPower = (mode == "Fuerte (Spin)") and 65 or 38
+	local sideDir = (mode == "Izquierda (Curva)") and 1 or -1
+
+	-- Aplica efecto angular (curva / spin) y leve empuje lateral para doblar la trayectoria
+	local oldSpin = ballPart:FindFirstChild("HelexiaCurveSpin")
+	if oldSpin then
+		oldSpin:Destroy()
+	end
+
+	local bav = Instance.new("BodyAngularVelocity")
+	bav.Name = "HelexiaCurveSpin"
+	bav.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+	bav.AngularVelocity = Vector3.new(0, sideDir * spinPower, (mode == "Fuerte (Spin)") and 18 or 8)
+	bav.Parent = ballPart
+
+	local lookDir = hrp.CFrame.LookVector
+	local rightDir = hrp.CFrame.RightVector
+	ballPart.AssemblyLinearVelocity = ballPart.AssemblyLinearVelocity + (lookDir * 12) + (rightDir * (-sideDir * 14))
+
+	task.delay(1.1, function()
+		if bav and bav.Parent then
+			bav:Destroy()
+		end
+	end)
+end
+
+local function hookCharacterBalls(char)
+	local hrp = char:WaitForChild("HumanoidRootPart", 5)
+	if not hrp then
+		return
+	end
+	hrp.Touched:Connect(function(hit)
+		if curveEnabled and isLikelyBall(hit) then
+			applyCurveToBall(hit)
+		end
+	end)
+end
+
+if player.Character then
+	hookCharacterBalls(player.Character)
+end
+player.CharacterAdded:Connect(hookCharacterBalls)
+
+-- Detección cercana por si el balón es pateado/tocado con hitbox o herramienta en TPS/Touch
+task.spawn(function()
+	while screenGui.Parent do
+		if curveEnabled and player.Character then
+			local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				for _, obj in ipairs(Workspace:GetDescendants()) do
+					if isLikelyBall(obj) then
+						local dist = (obj.Position - hrp.Position).Magnitude
+						if dist <= 6.5 and obj.AssemblyLinearVelocity.Magnitude > 14 then
+							applyCurveToBall(obj)
+						end
+					end
+				end
+			end
+		end
+		task.wait(0.08)
+	end
+end)
+
+-- Card personalizada para Curvas para el balón (TPS / Touch)
+local curveCard = Instance.new("Frame")
+curveCard.Name = "Curvas para el balón (TPS / Touch)"
+curveCard.Size = UDim2.new(1, -4, 0, 74)
+curveCard.BackgroundColor3 = Theme.BgCard
+curveCard.ZIndex = 33
+curveCard.Parent = jugadorPage
+addCorner(curveCard, 10)
+addStroke(curveCard, Theme.GoldXmas, 1)
+
+local cTitle = Instance.new("TextLabel")
+cTitle.Text = "⚽ Curvas para el balón (TPS / Touch)"
+cTitle.Font = Enum.Font.GothamBold
+cTitle.TextSize = 12
+cTitle.TextXAlignment = Enum.TextXAlignment.Left
+cTitle.TextColor3 = Theme.TextMain
+cTitle.BackgroundTransparency = 1
+cTitle.Position = UDim2.new(0, 12, 0, 6)
+cTitle.Size = UDim2.new(0.65, 0, 0, 18)
+cTitle.ZIndex = 34
+cTitle.Parent = curveCard
+
+local cSub = Instance.new("TextLabel")
+cSub.Text = "Efecto: " .. curveModes[curveModeIndex]
+cSub.Font = Enum.Font.GothamMedium
+cSub.TextSize = 10
+cSub.TextXAlignment = Enum.TextXAlignment.Left
+cSub.TextColor3 = Theme.IceBlue
+cSub.BackgroundTransparency = 1
+cSub.Position = UDim2.new(0, 12, 0, 25)
+cSub.Size = UDim2.new(0.65, 0, 0, 16)
+cSub.ZIndex = 34
+cSub.Parent = curveCard
+
+local modeBtn = Instance.new("TextButton")
+modeBtn.Text = "Cambiar Curva"
+modeBtn.Font = Enum.Font.GothamBold
+modeBtn.TextSize = 10
+modeBtn.TextColor3 = Theme.TextMain
+modeBtn.BackgroundColor3 = Theme.BgItem
+modeBtn.Size = UDim2.new(0, 96, 0, 22)
+modeBtn.Position = UDim2.new(0, 12, 0, 45)
+modeBtn.ZIndex = 34
+modeBtn.Parent = curveCard
+addCorner(modeBtn, 6)
+addStroke(modeBtn, Theme.Stroke, 1)
+
+modeBtn.MouseButton1Click:Connect(function()
+	curveModeIndex += 1
+	if curveModeIndex > #curveModes then
+		curveModeIndex = 1
+	end
+	cSub.Text = "Efecto: " .. curveModes[curveModeIndex]
+end)
+
+local curveToggleBtn = Instance.new("TextButton")
+curveToggleBtn.Text = "Activar"
+curveToggleBtn.Font = Enum.Font.GothamBold
+curveToggleBtn.TextSize = 11
+curveToggleBtn.TextColor3 = Theme.TextMain
+curveToggleBtn.BackgroundColor3 = Theme.GreenXmas
+curveToggleBtn.Size = UDim2.new(0, 80, 0, 30)
+curveToggleBtn.Position = UDim2.new(1, -92, 0.5, -15)
+curveToggleBtn.ZIndex = 34
+curveToggleBtn.Parent = curveCard
+addCorner(curveToggleBtn, 8)
+
+curveToggleBtn.MouseButton1Click:Connect(function()
+	curveEnabled = not curveEnabled
+	curveToggleBtn.Text = curveEnabled and "Activo" or "Activar"
+	curveToggleBtn.BackgroundColor3 = curveEnabled and Theme.RedXmas or Theme.GreenXmas
+end)
+
 addToggle(jugadorPage, "Velocidad Extra", "Aumenta WalkSpeed a 28", function(on)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -616,7 +786,7 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
--- Stats en loop separado (no bloquea nada)
+-- Stats en loop separado
 task.spawn(function()
 	local t0 = os.clock()
 	while screenGui.Parent do
@@ -646,7 +816,7 @@ end)
 selectTab("Inicio")
 
 -- ==========================================
--- ANIMACIÓN GARANTIZADA DE 5 SEGUNDOS
+-- ANIMACIÓN DE 5 SEGUNDOS (SIN PORCENTAJE EN TEXTO)
 -- ==========================================
 task.spawn(function()
 	local duration = 5
@@ -655,10 +825,7 @@ task.spawn(function()
 	while true do
 		local elapsed = os.clock() - startT
 		local alpha = math.clamp(elapsed / duration, 0, 1)
-		local pct = math.floor(alpha * 100)
-
 		barFill.Size = UDim2.new(alpha, 0, 1, 0)
-		statusLbl.Text = "Cargando... " .. tostring(pct) .. "%"
 
 		if alpha >= 1 then
 			break
