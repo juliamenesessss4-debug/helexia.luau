@@ -165,7 +165,7 @@ introCard.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 introCard.ZIndex = 50
 introCard.Parent = screenGui
 addCorner(introCard, 14)
-local introStroke = addStroke(introCard, Color3.fromRGB(84, 156, 255), 2)
+addStroke(introCard, Color3.fromRGB(84, 156, 255), 2)
 
 local introGrad = Instance.new("UIGradient")
 introGrad.Color = ColorSequence.new({
@@ -553,7 +553,7 @@ local sombreroFloat = createManualActionFloatingButton({
 	end,
 })
 
--- ================= VENTANA PRINCIPAL HELEXIA HUB V 0.1.2 (ADAPTABLE A PC Y MÓVIL) =================
+-- ================= VENTANA PRINCIPAL HELEXIA HUB V 0.1.2 =================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainWindow"
 mainFrame.Size = UDim2.new(0, 560, 0, 320)
