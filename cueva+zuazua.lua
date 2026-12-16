@@ -77,20 +77,20 @@ local state = {
 	autoClearON = false,
 	autoPassON = false,
 
-	passPower = 26,          -- 1..100
-	shotPower = 75,          -- 1..100
-	jumpVal = 50,            -- 1..100
-	speedVal = 20,           -- Inicial 20 (1..100)
-	fovVal = 70,             -- 1..100
+	passPower = 26,
+	shotPower = 75,
+	jumpVal = 50,
+	speedVal = 20,
+	fovVal = 70,
 	hitboxEnabled = false,
-	reachVal = 7,            -- Inicial 7 (1..100)
+	reachVal = 7,
 	showReach = false,
 	lowGraphicsON = false,
 }
 
 -- ================= UTILIDADES UI =================
 local function addCorner(inst, r)
-	local c = Instance.new("UICner")
+	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, r or 8)
 	c.Parent = inst
 	return c
@@ -476,7 +476,6 @@ local function pushBallForward(ball, root, speed, lift)
 	end
 end
 
--- Sombrerito manual: animación de Shoot y altura controlada (altura del jugador + 0.5 studs)
 local function triggerManualSombrero()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -518,7 +517,7 @@ local timingFloat = createToggleFloatingButton({
 	name = "FloatingAutoTiming",
 	title = "Auto Timing",
 	accent = Color3.fromRGB(255, 195, 65),
-	defaultPos = UDim2.new(0.75, 0, 0.48, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.45, 0),
 	onStateChanged = function(isOn)
 		state.autoTimingON = isOn
 	end,
@@ -528,7 +527,7 @@ local clearFloat = createToggleFloatingButton({
 	name = "FloatingAutoDespeje",
 	title = "Auto Despeje",
 	accent = Color3.fromRGB(255, 95, 95),
-	defaultPos = UDim2.new(0.75, 0, 0.58, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.56, 0),
 	onStateChanged = function(isOn)
 		state.autoClearON = isOn
 	end,
@@ -538,7 +537,7 @@ local passFloat = createToggleFloatingButton({
 	name = "FloatingAutoPase",
 	title = "Auto Pase",
 	accent = Color3.fromRGB(72, 198, 128),
-	defaultPos = UDim2.new(0.75, 0, 0.68, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.67, 0),
 	onStateChanged = function(isOn)
 		state.autoPassON = isOn
 	end,
@@ -548,17 +547,18 @@ local sombreroFloat = createManualActionFloatingButton({
 	name = "FloatingSombrerito",
 	title = "Sombrerito",
 	accent = Color3.fromRGB(165, 125, 255),
-	defaultPos = UDim2.new(0.75, 0, 0.78, 0),
+	defaultPos = UDim2.new(0.72, 0, 0.78, 0),
 	onTrigger = function()
 		triggerManualSombrero()
 	end,
 })
 
--- ================= VENTANA PRINCIPAL HELEXIA HUB V 0.1.2 =================
+-- ================= VENTANA PRINCIPAL HELEXIA HUB V 0.1.2 (ADAPTABLE A PC Y MÓVIL) =================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainWindow"
-mainFrame.Size = UDim2.new(0, 630, 0, 385)
-mainFrame.Position = UDim2.new(0.5, -315, 0.5, -192)
+mainFrame.Size = UDim2.new(0, 560, 0, 320)
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
 mainFrame.ClipsDescendants = true
 mainFrame.Visible = false
@@ -566,22 +566,36 @@ mainFrame.Parent = screenGui
 addCorner(mainFrame, 12)
 addStroke(mainFrame, Color3.fromRGB(42, 50, 66), 1.2)
 
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = mainFrame
+
+local function updateResponsiveScale()
+	local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
+	local sx = (vp.X - 24) / 560
+	local sy = (vp.Y - 24) / 320
+	uiScale.Scale = math.clamp(math.min(sx, sy, 1), 0.65, 1)
+end
+updateResponsiveScale()
+if camera then
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveScale)
+end
+
 local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, 0, 0, 40)
+topBar.Size = UDim2.new(1, 0, 0, 36)
 topBar.BackgroundColor3 = Color3.fromRGB(21, 26, 36)
 topBar.BorderSizePixel = 0
 topBar.Parent = mainFrame
 
 local dot = Instance.new("Frame")
 dot.Size = UDim2.new(0, 8, 0, 8)
-dot.Position = UDim2.new(0, 14, 0.5, -4)
+dot.Position = UDim2.new(0, 12, 0.5, -4)
 dot.BackgroundColor3 = Color3.fromRGB(84, 156, 255)
 dot.Parent = topBar
 addCorner(dot, 99)
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(0, 280, 1, 0)
-titleLbl.Position = UDim2.new(0, 30, 0, 0)
+titleLbl.Size = UDim2.new(0, 260, 1, 0)
+titleLbl.Position = UDim2.new(0, 26, 0, 0)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Text = "Helexia Hub  V 0.1.2"
 titleLbl.TextColor3 = Color3.fromRGB(240, 244, 250)
@@ -591,8 +605,8 @@ titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.Parent = topBar
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 28, 0, 24)
-closeBtn.Position = UDim2.new(1, -36, 0.5, -12)
+closeBtn.Size = UDim2.new(0, 26, 0, 22)
+closeBtn.Position = UDim2.new(1, -34, 0.5, -11)
 closeBtn.BackgroundColor3 = Color3.fromRGB(32, 38, 50)
 closeBtn.Text = "✕"
 closeBtn.TextColor3 = Color3.fromRGB(215, 222, 232)
@@ -602,8 +616,8 @@ closeBtn.Parent = topBar
 addCorner(closeBtn, 6)
 
 local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 28, 0, 24)
-minBtn.Position = UDim2.new(1, -70, 0.5, -12)
+minBtn.Size = UDim2.new(0, 26, 0, 22)
+minBtn.Position = UDim2.new(1, -66, 0.5, -11)
 minBtn.BackgroundColor3 = Color3.fromRGB(32, 38, 50)
 minBtn.Text = "□"
 minBtn.TextColor3 = Color3.fromRGB(215, 222, 232)
@@ -616,57 +630,57 @@ makeDraggable(topBar, mainFrame)
 
 -- ================= SIDEBAR Y PESTAÑAS =================
 local bodyFrame = Instance.new("Frame")
-bodyFrame.Size = UDim2.new(1, 0, 1, -40)
-bodyFrame.Position = UDim2.new(0, 0, 0, 40)
+bodyFrame.Size = UDim2.new(1, 0, 1, -36)
+bodyFrame.Position = UDim2.new(0, 0, 0, 36)
 bodyFrame.BackgroundTransparency = 1
 bodyFrame.Parent = mainFrame
 
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 170, 1, 0)
+sidebar.Size = UDim2.new(0, 152, 1, 0)
 sidebar.BackgroundColor3 = Color3.fromRGB(19, 23, 32)
 sidebar.BorderSizePixel = 0
 sidebar.Parent = bodyFrame
 
 local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.new(1, -20, 0, 30)
-searchBox.Position = UDim2.new(0, 10, 0, 10)
+searchBox.Size = UDim2.new(1, -16, 0, 28)
+searchBox.Position = UDim2.new(0, 8, 0, 8)
 searchBox.BackgroundColor3 = Color3.fromRGB(27, 33, 45)
-searchBox.PlaceholderText = "Buscar opciones..."
+searchBox.PlaceholderText = "Buscar..."
 searchBox.PlaceholderColor3 = Color3.fromRGB(130, 140, 158)
 searchBox.Text = ""
 searchBox.TextColor3 = Color3.fromRGB(235, 240, 248)
 searchBox.Font = Enum.Font.Gotham
-searchBox.TextSize = 12
+searchBox.TextSize = 11
 searchBox.ClearTextOnFocus = false
 searchBox.Parent = sidebar
 addCorner(searchBox, 7)
 addStroke(searchBox, Color3.fromRGB(42, 50, 66), 1)
 
 local navList = Instance.new("Frame")
-navList.Size = UDim2.new(1, -16, 1, -76)
-navList.Position = UDim2.new(0, 8, 0, 48)
+navList.Size = UDim2.new(1, -14, 1, -66)
+navList.Position = UDim2.new(0, 7, 0, 42)
 navList.BackgroundTransparency = 1
 navList.Parent = sidebar
 
 local navLayout = Instance.new("UIListLayout")
-navLayout.Padding = UDim.new(0, 6)
+navLayout.Padding = UDim.new(0, 5)
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navList
 
 local footerLbl = Instance.new("TextLabel")
-footerLbl.Size = UDim2.new(1, -16, 0, 22)
-footerLbl.Position = UDim2.new(0, 8, 1, -26)
+footerLbl.Size = UDim2.new(1, -14, 0, 20)
+footerLbl.Position = UDim2.new(0, 7, 1, -22)
 footerLbl.BackgroundTransparency = 1
-footerLbl.Text = "V 0.1.2 • Hecho por Polot"
+footerLbl.Text = "V 0.1.2 • Polot"
 footerLbl.TextColor3 = Color3.fromRGB(115, 125, 145)
 footerLbl.Font = Enum.Font.Gotham
-footerLbl.TextSize = 11
+footerLbl.TextSize = 10
 footerLbl.TextXAlignment = Enum.TextXAlignment.Left
 footerLbl.Parent = sidebar
 
 local contentFrame = Instance.new("Frame")
-contentFrame.Size = UDim2.new(1, -170, 1, 0)
-contentFrame.Position = UDim2.new(0, 170, 0, 0)
+contentFrame.Size = UDim2.new(1, -152, 1, 0)
+contentFrame.Position = UDim2.new(0, 152, 0, 0)
 contentFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
 contentFrame.BorderSizePixel = 0
 contentFrame.Parent = bodyFrame
@@ -677,8 +691,8 @@ local navBtns = {}
 local function createPage(id)
 	local sf = Instance.new("ScrollingFrame")
 	sf.Name = id .. "_Page"
-	sf.Size = UDim2.new(1, -24, 1, -20)
-	sf.Position = UDim2.new(0, 12, 0, 10)
+	sf.Size = UDim2.new(1, -20, 1, -16)
+	sf.Position = UDim2.new(0, 10, 0, 8)
 	sf.BackgroundTransparency = 1
 	sf.ScrollBarThickness = 4
 	sf.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -686,12 +700,12 @@ local function createPage(id)
 	sf.Parent = contentFrame
 
 	local ul = Instance.new("UIListLayout")
-	ul.Padding = UDim.new(0, 10)
+	ul.Padding = UDim.new(0, 8)
 	ul.SortOrder = Enum.SortOrder.LayoutOrder
 	ul.Parent = sf
 
 	ul:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		sf.CanvasSize = UDim2.new(0, 0, 0, ul.AbsoluteContentSize.Y + 12)
+		sf.CanvasSize = UDim2.new(0, 0, 0, ul.AbsoluteContentSize.Y + 10)
 	end)
 
 	pages[id] = sf
@@ -713,12 +727,12 @@ local function createNav(id, text, order)
 	local b = Instance.new("TextButton")
 	b.Name = id .. "_Btn"
 	b.LayoutOrder = order
-	b.Size = UDim2.new(1, 0, 0, 36)
+	b.Size = UDim2.new(1, 0, 0, 32)
 	b.BackgroundColor3 = Color3.fromRGB(22, 27, 37)
 	b.Text = "  " .. text
 	b.TextColor3 = Color3.fromRGB(175, 185, 202)
 	b.Font = Enum.Font.GothamSemibold
-	b.TextSize = 13
+	b.TextSize = 12
 	b.TextXAlignment = Enum.TextXAlignment.Left
 	b.Parent = navList
 	addCorner(b, 8)
@@ -744,38 +758,39 @@ local pMapa = createPage("Mapa")
 local function createToggleCard(parent, title, desc, initial, onChanged)
 	local card = Instance.new("Frame")
 	card.Name = title
-	card.Size = UDim2.new(1, 0, 0, 56)
+	card.Size = UDim2.new(1, 0, 0, 52)
 	card.BackgroundColor3 = Color3.fromRGB(23, 29, 41)
 	card.Parent = parent
 	addCorner(card, 10)
 	addStroke(card, Color3.fromRGB(40, 49, 66), 1)
 
 	local tLbl = Instance.new("TextLabel")
-	tLbl.Size = UDim2.new(1, -95, 0, 20)
-	tLbl.Position = UDim2.new(0, 14, 0, 8)
+	tLbl.Size = UDim2.new(1, -88, 0, 18)
+	tLbl.Position = UDim2.new(0, 12, 0, 7)
 	tLbl.BackgroundTransparency = 1
 	tLbl.Text = title
 	tLbl.TextColor3 = Color3.fromRGB(240, 244, 250)
 	tLbl.Font = Enum.Font.GothamBold
-	tLbl.TextSize = 13
+	tLbl.TextSize = 12
 	tLbl.TextXAlignment = Enum.TextXAlignment.Left
 	tLbl.Parent = card
 
 	local dLbl = Instance.new("TextLabel")
-	dLbl.Size = UDim2.new(1, -95, 0, 16)
-	dLbl.Position = UDim2.new(0, 14, 0, 28)
+	dLbl.Size = UDim2.new(1, -88, 0, 15)
+	dLbl.Position = UDim2.new(0, 12, 0, 26)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Text = desc
 	dLbl.TextColor3 = Color3.fromRGB(135, 146, 166)
 	dLbl.Font = Enum.Font.Gotham
-	dLbl.TextSize = 11
+	dLbl.TextSize = 10
+	dLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	dLbl.TextXAlignment = Enum.TextXAlignment.Left
 	dLbl.Parent = card
 
 	local active = initial
 	local pill = Instance.new("TextButton")
-	pill.Size = UDim2.new(0, 54, 0, 26)
-	pill.Position = UDim2.new(1, -68, 0.5, -13)
+	pill.Size = UDim2.new(0, 50, 0, 24)
+	pill.Position = UDim2.new(1, -62, 0.5, -12)
 	pill.BackgroundColor3 = active and Color3.fromRGB(72, 198, 128) or Color3.fromRGB(52, 60, 76)
 	pill.Text = active and "ON" or "OFF"
 	pill.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -797,50 +812,51 @@ end
 local function createEditableCircleSlider100(parent, title, desc, defaultVal, onValueChanged)
 	local card = Instance.new("Frame")
 	card.Name = title
-	card.Size = UDim2.new(1, 0, 0, 72)
+	card.Size = UDim2.new(1, 0, 0, 66)
 	card.BackgroundColor3 = Color3.fromRGB(23, 29, 41)
 	card.Parent = parent
 	addCorner(card, 10)
 	addStroke(card, Color3.fromRGB(40, 49, 66), 1)
 
 	local tLbl = Instance.new("TextLabel")
-	tLbl.Size = UDim2.new(1, -90, 0, 20)
-	tLbl.Position = UDim2.new(0, 14, 0, 7)
+	tLbl.Size = UDim2.new(1, -84, 0, 18)
+	tLbl.Position = UDim2.new(0, 12, 0, 6)
 	tLbl.BackgroundTransparency = 1
 	tLbl.Text = title
 	tLbl.TextColor3 = Color3.fromRGB(240, 244, 250)
 	tLbl.Font = Enum.Font.GothamBold
-	tLbl.TextSize = 13
+	tLbl.TextSize = 12
 	tLbl.TextXAlignment = Enum.TextXAlignment.Left
 	tLbl.Parent = card
 
 	local numBox = Instance.new("TextBox")
-	numBox.Size = UDim2.new(0, 52, 0, 22)
-	numBox.Position = UDim2.new(1, -66, 0, 6)
+	numBox.Size = UDim2.new(0, 48, 0, 20)
+	numBox.Position = UDim2.new(1, -60, 0, 5)
 	numBox.BackgroundColor3 = Color3.fromRGB(30, 38, 54)
 	numBox.Text = tostring(math.clamp(defaultVal, 1, 100))
 	numBox.TextColor3 = Color3.fromRGB(84, 156, 255)
 	numBox.Font = Enum.Font.GothamBold
-	numBox.TextSize = 12
+	numBox.TextSize = 11
 	numBox.ClearTextOnFocus = false
 	numBox.Parent = card
 	addCorner(numBox, 6)
 	addStroke(numBox, Color3.fromRGB(52, 64, 88), 1)
 
 	local dLbl = Instance.new("TextLabel")
-	dLbl.Size = UDim2.new(1, -28, 0, 14)
-	dLbl.Position = UDim2.new(0, 14, 0, 27)
+	dLbl.Size = UDim2.new(1, -24, 0, 14)
+	dLbl.Position = UDim2.new(0, 12, 0, 24)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Text = desc
 	dLbl.TextColor3 = Color3.fromRGB(135, 146, 166)
 	dLbl.Font = Enum.Font.Gotham
-	dLbl.TextSize = 11
+	dLbl.TextSize = 10
+	dLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	dLbl.TextXAlignment = Enum.TextXAlignment.Left
 	dLbl.Parent = card
 
 	local barBg = Instance.new("Frame")
-	barBg.Size = UDim2.new(1, -28, 0, 6)
-	barBg.Position = UDim2.new(0, 14, 0, 52)
+	barBg.Size = UDim2.new(1, -24, 0, 6)
+	barBg.Position = UDim2.new(0, 12, 0, 48)
 	barBg.BackgroundColor3 = Color3.fromRGB(38, 46, 62)
 	barBg.Parent = card
 	addCorner(barBg, 99)
@@ -852,7 +868,7 @@ local function createEditableCircleSlider100(parent, title, desc, defaultVal, on
 	addCorner(fill, 99)
 
 	local circle = Instance.new("TextButton")
-	circle.Size = UDim2.new(0, 18, 0, 18)
+	circle.Size = UDim2.new(0, 16, 0, 16)
 	circle.AnchorPoint = Vector2.new(0.5, 0.5)
 	circle.Position = UDim2.new(0, 0, 0.5, 0)
 	circle.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -921,82 +937,82 @@ end
 
 -- ================= PESTAÑA 1: INICIO =================
 local secTitle = Instance.new("TextLabel")
-secTitle.Size = UDim2.new(1, 0, 0, 22)
+secTitle.Size = UDim2.new(1, 0, 0, 20)
 secTitle.BackgroundTransparency = 1
 secTitle.Text = "Inicio"
 secTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 secTitle.Font = Enum.Font.GothamBold
-secTitle.TextSize = 16
+secTitle.TextSize = 15
 secTitle.TextXAlignment = Enum.TextXAlignment.Left
 secTitle.Parent = pInicio
 
 local subTitle = Instance.new("TextLabel")
-subTitle.Size = UDim2.new(1, 0, 0, 16)
+subTitle.Size = UDim2.new(1, 0, 0, 14)
 subTitle.BackgroundTransparency = 1
 subTitle.Text = "Resumen del jugador, juego y estado del servidor"
 subTitle.TextColor3 = Color3.fromRGB(135, 146, 166)
 subTitle.Font = Enum.Font.Gotham
-subTitle.TextSize = 11
+subTitle.TextSize = 10
 subTitle.TextXAlignment = Enum.TextXAlignment.Left
 subTitle.Parent = pInicio
 
 local profileCard = Instance.new("Frame")
-profileCard.Size = UDim2.new(1, 0, 0, 96)
+profileCard.Size = UDim2.new(1, 0, 0, 84)
 profileCard.BackgroundColor3 = Color3.fromRGB(23, 29, 41)
 profileCard.Parent = pInicio
 addCorner(profileCard, 10)
 addStroke(profileCard, Color3.fromRGB(40, 49, 66), 1)
 
 local avatar = Instance.new("ImageLabel")
-avatar.Size = UDim2.new(0, 64, 0, 64)
-avatar.Position = UDim2.new(0, 16, 0.5, -32)
+avatar.Size = UDim2.new(0, 56, 0, 56)
+avatar.Position = UDim2.new(0, 14, 0.5, -28)
 avatar.BackgroundColor3 = Color3.fromRGB(34, 42, 58)
 avatar.Image = Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
 avatar.Parent = profileCard
 addCorner(avatar, 10)
 
 local dispLbl = Instance.new("TextLabel")
-dispLbl.Size = UDim2.new(1, -100, 0, 22)
-dispLbl.Position = UDim2.new(0, 92, 0, 12)
+dispLbl.Size = UDim2.new(1, -84, 0, 20)
+dispLbl.Position = UDim2.new(0, 80, 0, 10)
 dispLbl.BackgroundTransparency = 1
 dispLbl.Text = player.DisplayName
 dispLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 dispLbl.Font = Enum.Font.GothamBold
-dispLbl.TextSize = 15
+dispLbl.TextSize = 14
 dispLbl.TextXAlignment = Enum.TextXAlignment.Left
 dispLbl.Parent = profileCard
 
 local userLbl = Instance.new("TextLabel")
-userLbl.Size = UDim2.new(1, -100, 0, 18)
-userLbl.Position = UDim2.new(0, 92, 0, 35)
+userLbl.Size = UDim2.new(1, -84, 0, 16)
+userLbl.Position = UDim2.new(0, 80, 0, 31)
 userLbl.BackgroundTransparency = 1
 userLbl.Text = "@" .. player.Name
 userLbl.TextColor3 = Color3.fromRGB(145, 156, 176)
 userLbl.Font = Enum.Font.Gotham
-userLbl.TextSize = 12
+userLbl.TextSize = 11
 userLbl.TextXAlignment = Enum.TextXAlignment.Left
 userLbl.Parent = profileCard
 
 local gameLbl = Instance.new("TextLabel")
-gameLbl.Size = UDim2.new(1, -100, 0, 18)
-gameLbl.Position = UDim2.new(0, 92, 0, 56)
+gameLbl.Size = UDim2.new(1, -84, 0, 16)
+gameLbl.Position = UDim2.new(0, 80, 0, 50)
 gameLbl.BackgroundTransparency = 1
 gameLbl.Text = gameName .. " • Supported"
 gameLbl.TextColor3 = Color3.fromRGB(72, 198, 128)
 gameLbl.Font = Enum.Font.GothamSemibold
-gameLbl.TextSize = 12
+gameLbl.TextSize = 11
 gameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 gameLbl.TextXAlignment = Enum.TextXAlignment.Left
 gameLbl.Parent = profileCard
 
 local statsGridFrame = Instance.new("Frame")
-statsGridFrame.Size = UDim2.new(1, 0, 0, 72)
+statsGridFrame.Size = UDim2.new(1, 0, 0, 62)
 statsGridFrame.BackgroundTransparency = 1
 statsGridFrame.Parent = pInicio
 
 local sGrid = Instance.new("UIGridLayout")
-sGrid.CellSize = UDim2.new(0.25, -8, 1, 0)
-sGrid.CellPadding = UDim2.new(0, 10, 0, 0)
+sGrid.CellSize = UDim2.new(0.25, -6, 1, 0)
+sGrid.CellPadding = UDim2.new(0, 8, 0, 0)
 sGrid.Parent = statsGridFrame
 
 local function makeMetric(label)
@@ -1007,23 +1023,23 @@ local function makeMetric(label)
 	addStroke(f, Color3.fromRGB(40, 49, 66), 1)
 
 	local v = Instance.new("TextLabel")
-	v.Size = UDim2.new(1, 0, 0, 28)
-	v.Position = UDim2.new(0, 0, 0, 12)
+	v.Size = UDim2.new(1, 0, 0, 24)
+	v.Position = UDim2.new(0, 0, 0, 10)
 	v.BackgroundTransparency = 1
 	v.Text = "--"
 	v.TextColor3 = Color3.fromRGB(84, 156, 255)
 	v.Font = Enum.Font.GothamBold
-	v.TextSize = 16
+	v.TextSize = 14
 	v.Parent = f
 
 	local l = Instance.new("TextLabel")
-	l.Size = UDim2.new(1, 0, 0, 16)
-	l.Position = UDim2.new(0, 0, 0, 42)
+	l.Size = UDim2.new(1, 0, 0, 14)
+	l.Position = UDim2.new(0, 0, 0, 36)
 	l.BackgroundTransparency = 1
 	l.Text = label
 	l.TextColor3 = Color3.fromRGB(130, 140, 158)
 	l.Font = Enum.Font.GothamBold
-	l.TextSize = 10
+	l.TextSize = 9
 	l.Parent = f
 	return v
 end
@@ -1033,7 +1049,7 @@ local mPing = makeMetric("PING")
 local mPlrs = makeMetric("JUGADORES")
 local mSess = makeMetric("SESIÓN")
 
--- ================= PESTAÑA 2: JUGABILIDAD (APAGA EL MODO AL DESACTIVAR EL BOTÓN) =================
+-- ================= PESTAÑA 2: JUGABILIDAD =================
 createToggleCard(
 	pJugabilidad,
 	"Botón Auto Timing",
@@ -1211,8 +1227,8 @@ createEditableCircleSlider100(
 -- ================= PESTAÑA 5: MAPA -> TP A JUGADORES =================
 local tpMenuFrame = Instance.new("Frame")
 tpMenuFrame.Name = "TP_Players_FloatMenu"
-tpMenuFrame.Size = UDim2.new(0, 210, 0, 230)
-tpMenuFrame.Position = UDim2.new(0.5, 120, 0.5, -115)
+tpMenuFrame.Size = UDim2.new(0, 200, 0, 210)
+tpMenuFrame.Position = UDim2.new(0.68, 0, 0.25, 0)
 tpMenuFrame.BackgroundColor3 = Color3.fromRGB(18, 23, 33)
 tpMenuFrame.Visible = false
 tpMenuFrame.Parent = screenGui
@@ -1220,7 +1236,7 @@ addCorner(tpMenuFrame, 10)
 addStroke(tpMenuFrame, Color3.fromRGB(84, 156, 255), 1.4)
 
 local tpTop = Instance.new("Frame")
-tpTop.Size = UDim2.new(1, 0, 0, 32)
+tpTop.Size = UDim2.new(1, 0, 0, 30)
 tpTop.BackgroundColor3 = Color3.fromRGB(24, 30, 43)
 tpTop.Parent = tpMenuFrame
 addCorner(tpTop, 10)
@@ -1239,8 +1255,8 @@ tpTitle.Parent = tpTop
 makeDraggable(tpTop, tpMenuFrame)
 
 local tpScroll = Instance.new("ScrollingFrame")
-tpScroll.Size = UDim2.new(1, -12, 1, -42)
-tpScroll.Position = UDim2.new(0, 6, 0, 36)
+tpScroll.Size = UDim2.new(1, -12, 1, -38)
+tpScroll.Position = UDim2.new(0, 6, 0, 34)
 tpScroll.BackgroundTransparency = 1
 tpScroll.ScrollBarThickness = 3
 tpScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -1263,12 +1279,12 @@ local function refreshPlayerTPList()
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= player then
 			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 28)
+			b.Size = UDim2.new(1, 0, 0, 26)
 			b.BackgroundColor3 = Color3.fromRGB(27, 34, 48)
 			b.Text = "📍 " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
 			b.TextColor3 = Color3.fromRGB(230, 236, 246)
 			b.Font = Enum.Font.GothamSemibold
-			b.TextSize = 11
+			b.TextSize = 10
 			b.TextTruncate = Enum.TextTruncate.AtEnd
 			b.Parent = tpScroll
 			addCorner(b, 6)
@@ -1442,7 +1458,7 @@ end)
 
 minBtn.MouseButton1Click:Connect(function()
 	bodyFrame.Visible = not bodyFrame.Visible
-	mainFrame.Size = bodyFrame.Visible and UDim2.new(0, 630, 0, 385) or UDim2.new(0, 630, 0, 40)
+	mainFrame.Size = bodyFrame.Visible and UDim2.new(0, 560, 0, 320) or UDim2.new(0, 560, 0, 36)
 end)
 
 local frames = 0
